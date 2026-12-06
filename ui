@@ -4227,7 +4227,7 @@ function am:AddTab(t)
                 cN.Size = UDim2.new(1, 0, 0, cO.AbsoluteContentSize.Y + 10)
             end
         )
-        return cM
+return cM
     end
     return bi
 end
