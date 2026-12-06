@@ -4233,4 +4233,5 @@ function am:AddTab(t)
 end
 c:SetTheme(b.Theme)
 return am
+end
 return b, c
