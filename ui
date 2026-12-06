@@ -4233,5 +4233,4 @@ return cM
 end
 c:SetTheme(b.Theme)
 return am
-end
 return b, c
