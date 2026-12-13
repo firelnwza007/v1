@@ -1,12 +1,14 @@
 -- =====================================================================
--- CUSTOM UI LIBRARY v3
--- Gradient accents on active elements, flat dark surfaces, a central
--- Config table, presets, and inline expansion for dropdowns and palettes.
+-- CUSTOM UI LIBRARY - "Reaper" style
+-- Dark cards with header switches, accent gradients on active elements,
+-- a categorized sidebar with an active pill, a top bar with title,
+-- subtitle and icon buttons, sub-tabs, dropdowns, sliders, checkboxes,
+-- keybinds, color swatches, and notifications.
 --
 -- Usage:
---   local Lib = loadstring(readfile("custom_ui_v3.lua"))()
---   local win = Lib.new({ Title = "My Hub", Preset = "Mint" })
---   win:SetPreset("Violet")        -- restyle all accents at runtime
+--   local Lib = loadstring(readfile("custom_ui_reaper.lua"))()
+--   local win = Lib.new({ Title = "My Hub", Subtitle = "v1.0", Preset = "Crimson" })
+--   win:SetPreset("Azure")   -- recolor every accent gradient at runtime
 --
 -- Not yet run in Roblox. Test before relying on it.
 -- =====================================================================
@@ -18,41 +20,40 @@ local TweenService = game:GetService("TweenService")
 -- ===================== CONFIG (edit here) ============================
 local Config = {
 	Title = "Library",
+	Subtitle = "Custom UI",              -- small line under the title
 	Logo = "✦",                          -- glyph text, or an image id / rbxassetid URL
-	Preset = "Azure",                    -- key in Presets below
+	Preset = "Crimson",                  -- key in Presets below
 	ToggleKey = Enum.KeyCode.RightShift,
-	WindowSize = Vector2.new(560, 400),
+	WindowSize = Vector2.new(620, 420),
 
-	-- Gradient presets: A and B are the two ends of every accent gradient.
+	-- Accent gradients: A and B are the two ends of every accent gradient.
 	Presets = {
-		Azure  = { A = Color3.fromRGB(96, 165, 255),  B = Color3.fromRGB(146, 118, 255) },
-		Violet = { A = Color3.fromRGB(150, 112, 255), B = Color3.fromRGB(226, 120, 255) },
-		Mint   = { A = Color3.fromRGB(78, 214, 168),  B = Color3.fromRGB(86, 158, 255) },
-		Rose   = { A = Color3.fromRGB(255, 118, 150), B = Color3.fromRGB(255, 168, 108) },
+		Crimson = { A = Color3.fromRGB(236, 62, 92),  B = Color3.fromRGB(176, 26, 58) },
+		Azure   = { A = Color3.fromRGB(98, 168, 255), B = Color3.fromRGB(140, 112, 255) },
+		Mint    = { A = Color3.fromRGB(80, 214, 170), B = Color3.fromRGB(64, 156, 220) },
+		Violet  = { A = Color3.fromRGB(160, 116, 255), B = Color3.fromRGB(220, 110, 255) },
 	},
 
-	-- Gradient direction in degrees. 0 = left to right, 90 = top to bottom.
-	GradientRotation = 0,
+	-- Gradient direction in degrees: 0 = left to right, 90 = top to bottom.
+	GradientRotation = 90,
 
-	-- Subtle depth on surfaces: how far the surface gradient lightens (0-1).
-	SurfaceLift = 0.05,
+	Radius = { Window = 12, Card = 10, Control = 6, Small = 4 },
+	Spacing = { Card = 10, Row = 8, Column = 10 },
 
-	Radius = { Window = 10, Panel = 6, Control = 4, Small = 3 },
-	Spacing = { Group = 8, Row = 6, Column = 8 },
-
-	-- Flat surfaces: keep these dark for contrast.
+	-- Flat dark surfaces for contrast. Gradients are only used on active parts.
 	Surface = {
-		Window = Color3.fromRGB(19, 19, 22),
-		Header = Color3.fromRGB(19, 19, 22),
-		Sidebar = Color3.fromRGB(22, 22, 26),
-		Panel = Color3.fromRGB(24, 24, 29),
-		Element = Color3.fromRGB(32, 32, 39),
-		ElementHover = Color3.fromRGB(40, 40, 49),
-		Selected = Color3.fromRGB(33, 33, 42),
-		Stroke = Color3.fromRGB(46, 46, 56),
-		Text = Color3.fromRGB(240, 240, 246),
-		SubText = Color3.fromRGB(116, 118, 134),
-		Ripple = Color3.fromRGB(190, 210, 255),
+		Window = Color3.fromRGB(16, 16, 20),
+		Topbar = Color3.fromRGB(14, 14, 18),
+		Sidebar = Color3.fromRGB(14, 14, 18),
+		Card = Color3.fromRGB(22, 22, 28),
+		Element = Color3.fromRGB(32, 32, 40),
+		ElementHover = Color3.fromRGB(42, 42, 52),
+		Selected = Color3.fromRGB(30, 30, 38),
+		Stroke = Color3.fromRGB(38, 38, 48),
+		Text = Color3.fromRGB(238, 238, 244),
+		SubText = Color3.fromRGB(128, 130, 146),
+		DimText = Color3.fromRGB(78, 80, 94),
+		Ripple = Color3.fromRGB(255, 255, 255),
 	},
 
 	Font = Enum.Font.Gotham,
@@ -144,7 +145,7 @@ local function ripple(button, pos, color)
 		Position = UDim2.fromOffset(pos.X - button.AbsolutePosition.X, pos.Y - button.AbsolutePosition.Y),
 		Size = UDim2.fromOffset(0, 0),
 		BackgroundColor3 = color,
-		BackgroundTransparency = 0.7,
+		BackgroundTransparency = 0.75,
 		BorderSizePixel = 0,
 		ZIndex = button.ZIndex + 1,
 	}, button)
@@ -154,84 +155,57 @@ local function ripple(button, pos, color)
 	t.Completed:Connect(function() r:Destroy() end)
 end
 
--- ===================== gradient registry ==============================
--- Every gradient the library creates is registered so SetPreset can
--- recolor them in place without rebuilding anything.
-local function registerGradient(win, kind, g)
-	table.insert(win.gradients, { kind = kind, g = g })
-end
-
-local function accentPair(win)
-	local p = win.cfg.Presets[win.cfg.Preset] or Config.Presets.Azure
-	return p.A, p.B
-end
-
--- Accent fill: the frame turns white so the gradient shows its true colors.
-local function paintAccent(win, frame, rotation)
-	frame.BackgroundColor3 = Color3.new(1, 1, 1)
-	local a, b = accentPair(win)
-	local g = make("UIGradient", {
-		Color = seq(a, b),
-		Rotation = rotation or win.cfg.GradientRotation,
-	}, frame)
-	registerGradient(win, "accent", g)
-	return g
-end
-
--- Surface fill: a subtle lift from the element color, for depth without flash.
-local function paintSurface(win, frame, base, rotation)
-	frame.BackgroundColor3 = Color3.new(1, 1, 1)
-	local lift = win.cfg.SurfaceLift
-	local g = make("UIGradient", {
-		Color = seq(base, lerpColor(base, Color3.new(1, 1, 1), lift)),
-		Rotation = rotation or win.cfg.GradientRotation,
-	}, frame)
-	registerGradient(win, "surface", g)
-	return g
-end
-
--- Accent text: the label turns white so the gradient shows through.
-local function paintAccentText(win, lbl)
-	lbl.TextColor3 = Color3.new(1, 1, 1)
-	local a, b = accentPair(win)
-	local g = make("UIGradient", { Color = seq(a, b), Rotation = win.cfg.GradientRotation }, lbl)
-	registerGradient(win, "accent", g)
-	return g
-end
-
--- Accent border: a stroke with a gradient, faded toward the stroke color.
-local function accentBorder(win, frame, thickness)
-	local s = stroke(frame, Color3.new(1, 1, 1), thickness or 1)
-	local a, b = accentPair(win)
-	local base = win.cfg.Surface.Stroke
-	local g = make("UIGradient", {
-		Color = seq(lerpColor(base, a, 0.55), lerpColor(base, b, 0.55)),
-		Rotation = win.cfg.GradientRotation,
-	}, s)
-	registerGradient(win, "accent", g)
-	return s, g
-end
-
--- Hover: slide the gradient a little with a tween (Offset is tweenable).
-local function gradientHover(button, g)
-	button.MouseEnter:Connect(function()
-		tween(g, { Offset = Vector2.new(0.12, 0) }, Config.Anim.Base)
-	end)
-	button.MouseLeave:Connect(function()
-		tween(g, { Offset = Vector2.new(0, 0) }, Config.Anim.Base)
-	end)
-end
-
 local function plainHover(button, normal, hover)
 	button.MouseEnter:Connect(function() tween(button, { BackgroundColor3 = hover }, Config.Anim.Fast) end)
 	button.MouseLeave:Connect(function() tween(button, { BackgroundColor3 = normal }, Config.Anim.Fast) end)
+end
+
+-- ===================== gradient registry ==============================
+-- Every accent gradient is registered so SetPreset can recolor it in place.
+local function accentPair(win)
+	local p = win.cfg.Presets[win.cfg.Preset] or Config.Presets.Crimson
+	return p.A, p.B
+end
+
+local function registerGradient(win, g)
+	table.insert(win.gradients, g)
+	return g
+end
+
+-- Accent fill: the frame goes white so the gradient shows its real colors.
+local function paintAccent(win, frame, rotation)
+	frame.BackgroundColor3 = Color3.new(1, 1, 1)
+	local a, b = accentPair(win)
+	return registerGradient(win, make("UIGradient", {
+		Color = seq(a, b),
+		Rotation = rotation or win.cfg.GradientRotation,
+	}, frame))
+end
+
+-- Accent text: the label goes white so the gradient shows through.
+local function paintAccentText(win, lbl)
+	lbl.TextColor3 = Color3.new(1, 1, 1)
+	local a, b = accentPair(win)
+	return registerGradient(win, make("UIGradient", {
+		Color = seq(a, b),
+		Rotation = win.cfg.GradientRotation,
+	}, lbl))
+end
+
+-- Subtle surface: a near-flat lift from the card color, for depth.
+local function paintSurface(win, frame, base)
+	frame.BackgroundColor3 = Color3.new(1, 1, 1)
+	local g = make("UIGradient", {
+		Color = seq(base, lerpColor(base, Color3.new(1, 1, 1), 0.04)),
+		Rotation = win.cfg.GradientRotation,
+	}, frame)
+	return g
 end
 
 local function getWindowGuiParent()
 	return getGuiParent()
 end
 
--- ===================== window ========================================
 local function mergeInto(target, src)
 	for k, v in pairs(src or {}) do
 		if type(v) == "table" and type(target[k]) == "table" then
@@ -243,6 +217,7 @@ local function mergeInto(target, src)
 	return target
 end
 
+-- ===================== window ========================================
 function Lib.new(opts)
 	opts = opts or {}
 	local self = setmetatable({}, Lib)
@@ -252,14 +227,12 @@ function Lib.new(opts)
 	self.activeTab = nil
 	self.visible = true
 
-	-- deep-copy the config, then apply user overrides from opts
 	local cfg = mergeInto({}, Config)
 	mergeInto(cfg, opts)
 	self.cfg = cfg
 	self.toggleKey = cfg.ToggleKey
-	self.surface = cfg.Surface
-
 	local S = cfg.Surface
+
 	local gui = make("ScreenGui", {
 		Name = opts.Name or "CustomUI",
 		ResetOnSpawn = false,
@@ -279,48 +252,78 @@ function Lib.new(opts)
 	self.window = win
 	self.scale = make("UIScale", { Scale = 0.9 }, win)
 
-	-- header: logo + title (drag handle)
-	local header = make("Frame", {
-		Size = UDim2.new(1, 0, 0, 36),
-		BackgroundColor3 = S.Header,
+	-- ===== top bar: logo, title + subtitle, icon buttons (drag handle) ====
+	local topbar = make("Frame", {
+		Size = UDim2.new(1, 0, 0, 50),
+		BackgroundColor3 = S.Topbar,
 		BorderSizePixel = 0,
 	}, win)
-	corner(header, cfg.Radius.Window)
-	make("Frame", {
-		Position = UDim2.new(0, 0, 1, -10), Size = UDim2.new(1, 0, 0, 10),
-		BackgroundColor3 = S.Header, BorderSizePixel = 0,
-	}, header)
-	make("Frame", {
+	corner(topbar, cfg.Radius.Window)
+	make("Frame", { -- square off bottom corners
+		Position = UDim2.new(0, 0, 1, -12), Size = UDim2.new(1, 0, 0, 12),
+		BackgroundColor3 = S.Topbar, BorderSizePixel = 0,
+	}, topbar)
+	make("Frame", { -- divider line
 		Position = UDim2.new(0, 0, 1, 0), Size = UDim2.new(1, 0, 0, 1),
 		BackgroundColor3 = S.Stroke, BorderSizePixel = 0,
-	}, header)
+	}, topbar)
 
-	local logoPos = UDim2.fromOffset(12, 0)
+	-- logo badge
+	local badge = make("Frame", {
+		Position = UDim2.fromOffset(12, 11),
+		Size = UDim2.fromOffset(28, 28),
+		BorderSizePixel = 0,
+	}, topbar)
+	corner(badge, cfg.Radius.Control)
+	paintAccent(self, badge, 135)
 	if type(cfg.Logo) == "number" or (type(cfg.Logo) == "string" and string.find(cfg.Logo, "rbxassetid", 1, true)) then
-		local img = make("ImageLabel", {
+		make("ImageLabel", {
 			BackgroundTransparency = 1,
 			Image = type(cfg.Logo) == "number" and ("rbxassetid://" .. cfg.Logo) or cfg.Logo,
 			ImageColor3 = Color3.new(1, 1, 1),
-			Size = UDim2.fromOffset(18, 18),
-			Position = UDim2.fromOffset(12, 9),
-		}, header)
-		registerGradient(self, "accent", make("UIGradient", {
-			Color = seq(accentPair(self)),
-			Rotation = cfg.GradientRotation,
-		}, img))
+			Size = UDim2.fromOffset(16, 16),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+		}, badge)
 	else
-		local glyph = label(header, tostring(cfg.Logo), 16, S.Text, Enum.Font.GothamBold)
-		glyph.Size = UDim2.fromOffset(20, 36)
-		glyph.Position = logoPos
-		paintAccentText(self, glyph)
+		local glyph = label(badge, tostring(cfg.Logo), 14, Color3.new(1, 1, 1), Enum.Font.GothamBold)
+		glyph.TextXAlignment = Enum.TextXAlignment.Center
 	end
 
-	local title = label(header, cfg.Title, 14, S.Text, Enum.Font.GothamBold)
-	title.Position = UDim2.fromOffset(38, 0)
-	title.Size = UDim2.new(1, -50, 1, 0)
+	-- title + subtitle
+	local titleLbl = label(topbar, cfg.Title, 14, S.Text, cfg.FontBold)
+	titleLbl.Position = UDim2.fromOffset(50, 9)
+	titleLbl.Size = UDim2.new(1, -170, 0, 18)
+	local subLbl = label(topbar, cfg.Subtitle, 11, S.SubText, cfg.Font)
+	subLbl.Position = UDim2.fromOffset(50, 27)
+	subLbl.Size = UDim2.new(1, -170, 0, 14)
 
+	-- icon buttons on the right: settings, search, close
+	local function iconButton(glyph, xOffset, onClick)
+		local b = make("TextButton", {
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, xOffset, 0.5, 0),
+			Size = UDim2.fromOffset(26, 26),
+			BackgroundColor3 = S.Element,
+			BackgroundTransparency = 1,
+			Text = glyph,
+			TextColor3 = S.SubText,
+			Font = cfg.FontBold, TextSize = 14,
+			AutoButtonColor = false,
+		}, topbar)
+		corner(b, cfg.Radius.Small)
+		b.MouseEnter:Connect(function() tween(b, { BackgroundTransparency = 0, TextColor3 = S.Text }, cfg.Anim.Fast) end)
+		b.MouseLeave:Connect(function() tween(b, { BackgroundTransparency = 1, TextColor3 = S.SubText }, cfg.Anim.Fast) end)
+		if onClick then b.MouseButton1Click:Connect(onClick) end
+		return b
+	end
+	iconButton("✕", -10, function() self:ToggleVisible() end)
+	iconButton("⌕", -40, nil)
+	iconButton("⚙", -70, nil)
+
+	-- drag by the top bar
 	local dragging, dragStart, startPos = false, nil, nil
-	header.InputBegan:Connect(function(input)
+	topbar.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
 			dragging = true
 			dragStart = input.Position
@@ -338,14 +341,18 @@ function Lib.new(opts)
 		end
 	end)
 
-	-- sidebar
+	-- ===== sidebar: categories and tabs =====
 	local sidebar = make("Frame", {
 		Name = "Sidebar",
-		Position = UDim2.fromOffset(0, 36),
-		Size = UDim2.new(0, 150, 1, -36),
+		Position = UDim2.fromOffset(0, 50),
+		Size = UDim2.new(0, 160, 1, -50),
 		BackgroundColor3 = S.Sidebar,
 		BorderSizePixel = 0,
 	}, win)
+	make("Frame", { -- right divider
+		Position = UDim2.new(1, -1, 0, 0), Size = UDim2.new(0, 1, 1, 0),
+		BackgroundColor3 = S.Stroke, BorderSizePixel = 0,
+	}, sidebar)
 	self.sidebarScroll = make("ScrollingFrame", {
 		Size = UDim2.new(1, 0, 1, 0),
 		BackgroundTransparency = 1,
@@ -354,23 +361,23 @@ function Lib.new(opts)
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		CanvasSize = UDim2.new(),
 	}, sidebar)
-	padding(self.sidebarScroll, 8)
+	padding(self.sidebarScroll, 10)
 	list(self.sidebarScroll, 3)
 
-	-- content area
+	-- ===== content =====
 	self.content = make("Frame", {
 		Name = "Content",
-		Position = UDim2.fromOffset(160, 44),
-		Size = UDim2.new(1, -170, 1, -54),
+		Position = UDim2.fromOffset(172, 60),
+		Size = UDim2.new(1, -184, 1, -70),
 		BackgroundTransparency = 1,
 	}, win)
 
-	-- notifications
+	-- ===== notifications =====
 	self.notifyHolder = make("Frame", {
 		Name = "Notifications",
 		AnchorPoint = Vector2.new(1, 1),
 		Position = UDim2.new(1, -16, 1, -16),
-		Size = UDim2.fromOffset(240, 300),
+		Size = UDim2.fromOffset(250, 300),
 		BackgroundTransparency = 1,
 	}, gui)
 	list(self.notifyHolder, 6).VerticalAlignment = Enum.VerticalAlignment.Bottom
@@ -391,15 +398,13 @@ function Lib:SetPreset(name)
 	if not p then return false end
 	self.cfg.Preset = name
 	local a, b = accentPair(self)
-	for _, entry in ipairs(self.gradients) do
-		if entry.kind == "accent" and entry.g.Parent then
-			entry.g.Color = seq(a, b)
-		end
+	for _, g in ipairs(self.gradients) do
+		if g.Parent then g.Color = seq(a, b) end
 	end
 	return true
 end
 
--- Add or replace a preset at runtime, then optionally switch to it.
+-- Add or replace a preset, optionally switching to it.
 function Lib:AddPreset(name, a, b, activate)
 	self.cfg.Presets[name] = { A = a, B = b }
 	if activate then self:SetPreset(name) end
@@ -428,22 +433,22 @@ function Lib:Notify(titleText, bodyText, seconds)
 	local card = make("Frame", {
 		Position = UDim2.new(1, 260, 0, 0),
 		Size = UDim2.new(1, 0, 1, 0),
-		BackgroundColor3 = S.Panel,
+		BackgroundColor3 = S.Card,
 		BorderSizePixel = 0,
 	}, wrap)
-	corner(card, self.cfg.Radius.Panel)
-	accentBorder(self, card, 1)
+	corner(card, self.cfg.Radius.Card)
+	stroke(card, S.Stroke)
 	local bar = make("Frame", {
-		Size = UDim2.new(0, 3, 1, -14),
-		Position = UDim2.fromOffset(7, 7),
+		Position = UDim2.fromOffset(8, 8),
+		Size = UDim2.new(0, 3, 1, -16),
 		BorderSizePixel = 0,
 	}, card)
 	corner(bar, 2)
-	paintAccent(self, bar)
-	local t = label(card, titleText or "", 13, S.Text, Enum.Font.GothamBold)
-	t.Position = UDim2.fromOffset(18, 8); t.Size = UDim2.new(1, -28, 0, 16)
+	paintAccent(self, bar, 90)
+	local t = label(card, titleText or "", 13, S.Text, self.cfg.FontBold)
+	t.Position = UDim2.fromOffset(20, 9); t.Size = UDim2.new(1, -30, 0, 16)
 	local b = label(card, bodyText or "", 12, S.SubText, self.cfg.Font)
-	b.Position = UDim2.fromOffset(18, 26); b.Size = UDim2.new(1, -28, 0, 20)
+	b.Position = UDim2.fromOffset(20, 27); b.Size = UDim2.new(1, -30, 0, 18)
 
 	tween(card, { Position = UDim2.new(0, 0, 0, 0) }, self.cfg.Anim.Notify, Enum.EasingStyle.Exponential)
 	task.delay(seconds or 3, function()
@@ -459,15 +464,15 @@ function Lib:AddSection(name)
 	local lib = self
 	local S = lib.cfg.Surface
 	local sec = { lib = lib }
-	local header = label(lib.sidebarScroll, string.upper(name), 10, S.SubText, Enum.Font.GothamBold)
-	header.Size = UDim2.new(1, 0, 0, 22)
+	local header = label(lib.sidebarScroll, name, 11, S.DimText, lib.cfg.FontBold)
+	header.Size = UDim2.new(1, 0, 0, 20)
 	header.LayoutOrder = #lib.sidebarScroll:GetChildren()
-	padding(header, 6)
+	padding(header, 8)
 
 	function sec:AddTab(tabName, icon)
 		local tab = { lib = lib }
 		local btn = make("TextButton", {
-			Size = UDim2.new(1, 0, 0, 30),
+			Size = UDim2.new(1, 0, 0, 34),
 			BackgroundColor3 = S.Selected,
 			BackgroundTransparency = 1,
 			AutoButtonColor = false,
@@ -475,41 +480,27 @@ function Lib:AddSection(name)
 			BorderSizePixel = 0,
 			LayoutOrder = #lib.sidebarScroll:GetChildren(),
 		}, lib.sidebarScroll)
-		corner(btn, lib.cfg.Radius.Panel)
+		corner(btn, lib.cfg.Radius.Control)
 
-		-- active highlight: a subtle surface gradient (hidden until active)
-		local highlight = make("Frame", {
+		-- active pill: accent gradient, hidden until the tab is active
+		local pill = make("Frame", {
 			Size = UDim2.new(1, 0, 1, 0),
 			BackgroundColor3 = Color3.new(1, 1, 1),
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
 		}, btn)
-		corner(highlight, lib.cfg.Radius.Panel)
-		local hlGrad = make("UIGradient", {
-			Color = seq(S.Selected, lerpColor(S.Selected, Color3.new(1, 1, 1), lib.cfg.SurfaceLift)),
-			Rotation = lib.cfg.GradientRotation,
-		}, highlight)
-		registerGradient(lib, "surface", hlGrad)
-
-		-- accent edge (gradient) on the left
-		local edge = make("Frame", {
-			Position = UDim2.fromOffset(0, 8),
-			Size = UDim2.fromOffset(3, 14),
-			BackgroundTransparency = 1,
-			BorderSizePixel = 0,
-		}, btn)
-		corner(edge, 2)
-		paintAccent(lib, edge, 90)
+		corner(pill, lib.cfg.Radius.Control)
+		local pillGrad = paintAccent(lib, pill, 90)
 
 		local iconLbl = make("TextLabel", {
 			BackgroundTransparency = 1,
-			Position = UDim2.fromOffset(10, 0), Size = UDim2.fromOffset(18, 30),
+			Position = UDim2.fromOffset(10, 0), Size = UDim2.fromOffset(18, 34),
 			Text = icon or "•", TextColor3 = S.SubText, TextSize = 14,
 			Font = lib.cfg.FontBold,
 		}, btn)
 		local nameLbl = make("TextLabel", {
 			BackgroundTransparency = 1,
-			Position = UDim2.fromOffset(32, 0), Size = UDim2.new(1, -38, 1, 0),
+			Position = UDim2.fromOffset(34, 0), Size = UDim2.new(1, -40, 1, 0),
 			Text = tabName, TextColor3 = S.SubText, TextSize = 13,
 			Font = lib.cfg.Font, TextXAlignment = Enum.TextXAlignment.Left,
 		}, btn)
@@ -528,10 +519,9 @@ function Lib:AddSection(name)
 			else
 				tab.page.Visible = false
 			end
-			tween(highlight, { BackgroundTransparency = active and 0 or 1 }, lib.cfg.Anim.Base)
-			tween(edge, { BackgroundTransparency = active and 0 or 1 }, lib.cfg.Anim.Base)
-			tween(iconLbl, { TextColor3 = active and lib.cfg.Presets[lib.cfg.Preset].A or S.SubText }, lib.cfg.Anim.Base)
-			tween(nameLbl, { TextColor3 = active and S.Text or S.SubText }, lib.cfg.Anim.Base)
+			tween(pill, { BackgroundTransparency = active and 0 or 1 }, lib.cfg.Anim.Base)
+			tween(iconLbl, { TextColor3 = active and Color3.new(1, 1, 1) or S.SubText }, lib.cfg.Anim.Base)
+			tween(nameLbl, { TextColor3 = active and Color3.new(1, 1, 1) or S.SubText }, lib.cfg.Anim.Base)
 		end
 		btn.MouseButton1Click:Connect(function() lib:SelectTab(tab) end)
 		btn.MouseEnter:Connect(function()
@@ -557,7 +547,7 @@ function Lib:SelectTab(tab)
 	tab.setActive(true)
 end
 
--- Sub-tab bar with a sliding gradient underline (Aimbot / Silent / Trigger).
+-- Sub-tab bar with a sliding accent underline.
 function Lib:AddPage(tabObj, name)
 	local lib = self
 	local S = lib.cfg.Surface
@@ -617,14 +607,14 @@ function Lib:AddPage(tabObj, name)
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
 	}, cols)
-	list(left, lib.cfg.Spacing.Group)
+	list(left, lib.cfg.Spacing.Card)
 	local right = make("Frame", {
 		Position = UDim2.new(0.5, gap / 2, 0, 0),
 		Size = UDim2.new(0.5, -gap / 2, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
 	}, cols)
-	list(right, lib.cfg.Spacing.Group)
+	list(right, lib.cfg.Spacing.Card)
 
 	local function show()
 		for _, p in ipairs(tab.subPages) do
@@ -654,44 +644,44 @@ function Lib:AddPage(tabObj, name)
 	return { left = left, right = right, lib = lib }
 end
 
--- ===================== groupbox ======================================
-function Lib:AddGroupbox(page, side, title)
+-- ===================== card (groupbox) ================================
+-- toggle: optional header switch, e.g. { Default = true, Callback = fn }
+function Lib:AddGroupbox(page, side, title, toggle)
 	local lib = self
 	local S = lib.cfg.Surface
 	local col = (side == "right") and page.right or page.left
-	local box = make("Frame", {
+
+	local card = make("Frame", {
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundColor3 = S.Panel,
+		BackgroundColor3 = S.Card,
 		BorderSizePixel = 0,
 	}, col)
-	corner(box, lib.cfg.Radius.Panel)
-	accentBorder(lib, box, 1)
-	padding(box, 8)
+	corner(card, lib.cfg.Radius.Card)
+	stroke(card, S.Stroke)
+	padding(card, 10)
+
 	local inner = make("Frame", {
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
-	}, box)
+	}, card)
 	list(inner, lib.cfg.Spacing.Row)
 
-	-- header: a gradient rule above the title
+	-- header: title on the left, optional switch on the right
 	local head = make("Frame", {
 		Size = UDim2.new(1, 0, 0, 22),
 		BackgroundTransparency = 1,
 		LayoutOrder = 0,
 	}, inner)
-	local rule = make("Frame", {
-		Size = UDim2.new(1, 0, 0, 2),
-		BorderSizePixel = 0,
-	}, head)
-	corner(rule, 1)
-	paintAccent(lib, rule, 0)
-	local t = label(head, title or "", 13, S.Text, Enum.Font.GothamBold)
-	t.Position = UDim2.fromOffset(0, 6)
-	t.Size = UDim2.new(1, 0, 0, 16)
+	local t = label(head, title or "", 13, S.Text, lib.cfg.FontBold)
+	t.Size = UDim2.new(1, -50, 1, 0)
 
-	return { lib = lib, frame = inner, order = 1 }
+	local group = { lib = lib, frame = inner, order = 1, head = head }
+	if toggle then
+		group.switch = lib:AddSwitchInto(head, toggle.Default == true, toggle.Callback)
+	end
+	return group
 end
 
 local function nextOrder(group)
@@ -708,6 +698,44 @@ local function row(group, height)
 end
 
 -- ===================== controls ======================================
+-- Switch: pill toggle used in card headers. Accent gradient when on.
+function Lib:AddSwitchInto(parent, default, callback)
+	local lib = self
+	local S = lib.cfg.Surface
+	local state = default == true
+	local track = make("TextButton", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, 0, 0.5, 0),
+		Size = UDim2.fromOffset(34, 18),
+		BackgroundColor3 = S.Element,
+		Text = "", AutoButtonColor = false,
+	}, parent)
+	corner(track, 9)
+	local fillG = paintAccent(lib, track, 0)
+	fillG.Enabled = state
+	track.BackgroundColor3 = state and Color3.new(1, 1, 1) or S.Element
+	local knob = make("Frame", {
+		Position = state and UDim2.fromOffset(18, 2) or UDim2.fromOffset(2, 2),
+		Size = UDim2.fromOffset(14, 14),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0,
+	}, track)
+	corner(knob, 7)
+
+	local api = {}
+	local function set(v, silent)
+		state = v == true
+		fillG.Enabled = state
+		tween(track, { BackgroundColor3 = state and Color3.new(1, 1, 1) or S.Element }, lib.cfg.Anim.Base)
+		tween(knob, { Position = state and UDim2.fromOffset(18, 2) or UDim2.fromOffset(2, 2) }, lib.cfg.Anim.Base)
+		if not silent and callback then task.spawn(callback, state) end
+	end
+	track.MouseButton1Click:Connect(function() set(not state) end)
+	function api.Set(v) set(v, false) end
+	function api.Get() return state end
+	return api
+end
+
 function Lib:AddToggle(group, text, default, callback)
 	local lib = self
 	local S = lib.cfg.Surface
@@ -721,10 +749,10 @@ function Lib:AddToggle(group, text, default, callback)
 	}, r)
 	corner(box, lib.cfg.Radius.Small)
 	stroke(box, S.Stroke)
-	local fillG = paintAccent(lib, box, 45)
+	local fillG = paintAccent(lib, box, 0)
 	fillG.Enabled = state
-	box.BackgroundTransparency = 0
-	local check = label(box, "✓", 11, S.Text, Enum.Font.GothamBold)
+	box.BackgroundColor3 = state and Color3.new(1, 1, 1) or S.Element
+	local check = label(box, "✓", 11, Color3.new(1, 1, 1), Enum.Font.GothamBold)
 	check.TextXAlignment = Enum.TextXAlignment.Center
 	check.TextTransparency = state and 0 or 1
 	local lbl = label(r, text, 13, state and S.Text or S.SubText, lib.cfg.Font)
@@ -735,14 +763,12 @@ function Lib:AddToggle(group, text, default, callback)
 	local function set(v, silent)
 		state = v == true
 		fillG.Enabled = state
-		box.BackgroundColor3 = state and Color3.new(1, 1, 1) or S.Element
+		tween(box, { BackgroundColor3 = state and Color3.new(1, 1, 1) or S.Element }, lib.cfg.Anim.Base)
 		tween(check, { TextTransparency = state and 0 or 1 }, lib.cfg.Anim.Base)
 		tween(lbl, { TextColor3 = state and S.Text or S.SubText }, lib.cfg.Anim.Base)
 		if not silent and callback then task.spawn(callback, state) end
 	end
 	box.MouseButton1Click:Connect(function() set(not state) end)
-	box.MouseEnter:Connect(function() if not state then tween(box, { BackgroundColor3 = S.ElementHover }, lib.cfg.Anim.Fast) end end)
-	box.MouseLeave:Connect(function() if not state then tween(box, { BackgroundColor3 = S.Element }, lib.cfg.Anim.Fast) end end)
 	function api.Set(v) set(v, false) end
 	function api.Get() return state end
 	return api
@@ -753,7 +779,7 @@ function Lib:AddSlider(group, text, min, max, default, callback, rounding)
 	local S = lib.cfg.Surface
 	local value = math.clamp(default or min, min, max)
 	local r = row(group, 32)
-	local lbl = label(r, text, 13, S.SubText, lib.cfg.Font)
+	local lbl = label(r, text, 12, S.SubText, lib.cfg.Font)
 	lbl.Size = UDim2.new(1, -60, 0, 16)
 	local valLbl = label(r, "", 12, S.Text, lib.cfg.Font)
 	valLbl.TextXAlignment = Enum.TextXAlignment.Right
@@ -776,12 +802,12 @@ function Lib:AddSlider(group, text, min, max, default, callback, rounding)
 	local knob = make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0, 0, 0.5, 0),
-		Size = UDim2.fromOffset(10, 10),
-		BackgroundColor3 = S.Text,
+		Size = UDim2.fromOffset(12, 12),
+		BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0,
 		ZIndex = 2,
 	}, bar)
-	corner(knob, 5)
+	corner(knob, 6)
 
 	local dec = 10 ^ (rounding or 0)
 	local function render(v, instant)
@@ -838,30 +864,31 @@ function Lib:AddDropdown(group, text, values, default, callback)
 		AutomaticSize = Enum.AutomaticSize.Y,
 		LayoutOrder = nextOrder(group),
 	}, group.frame)
-	local lbl = label(box, text, 13, S.SubText, lib.cfg.Font)
+	local lbl = label(box, text, 12, S.SubText, lib.cfg.Font)
 	lbl.Size = UDim2.new(1, 0, 0, 16)
 
 	local head = make("TextButton", {
 		Position = UDim2.fromOffset(0, 18),
-		Size = UDim2.new(1, 0, 0, 22),
+		Size = UDim2.new(1, 0, 0, 24),
 		BackgroundColor3 = S.Element,
 		Text = "", AutoButtonColor = false,
 	}, box)
 	corner(head, lib.cfg.Radius.Control)
 	stroke(head, S.Stroke)
 	local headLbl = label(head, tostring(selected), 12, S.Text, lib.cfg.Font)
-	headLbl.Position = UDim2.fromOffset(8, 0)
-	headLbl.Size = UDim2.new(1, -28, 1, 0)
+	headLbl.Position = UDim2.fromOffset(10, 0)
+	headLbl.Size = UDim2.new(1, -30, 1, 0)
 	local arrow = make("TextLabel", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		BackgroundTransparency = 1, Text = "⌄", TextColor3 = S.SubText,
+		BackgroundTransparency = 1,
+		Text = "⌄", TextColor3 = S.SubText,
 		TextSize = 14, Font = lib.cfg.FontBold,
 		Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.fromOffset(16, 22),
 	}, head)
 
-	-- list lives inside the groupbox flow, so the box grows with it
+	-- list expands inside the card flow, so the card grows with it
 	local listFrame = make("Frame", {
-		Position = UDim2.fromOffset(0, 44),
+		Position = UDim2.fromOffset(0, 46),
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundColor3 = S.Element,
@@ -880,7 +907,7 @@ function Lib:AddDropdown(group, text, values, default, callback)
 		end
 		for i, v in ipairs(values) do
 			local item = make("TextButton", {
-				Size = UDim2.new(1, 0, 0, 20),
+				Size = UDim2.new(1, 0, 0, 22),
 				BackgroundTransparency = 1,
 				Text = tostring(v),
 				TextColor3 = (v == selected) and lib.cfg.Presets[lib.cfg.Preset].A or S.Text,
@@ -889,7 +916,7 @@ function Lib:AddDropdown(group, text, values, default, callback)
 				LayoutOrder = i,
 			}, listFrame)
 			corner(item, lib.cfg.Radius.Small)
-			item.MouseEnter:Connect(function() tween(item, { BackgroundTransparency = 0.4, BackgroundColor3 = S.Selected }, lib.cfg.Anim.Fast) end)
+			item.MouseEnter:Connect(function() tween(item, { BackgroundTransparency = 0.3, BackgroundColor3 = S.Selected }, lib.cfg.Anim.Fast) end)
 			item.MouseLeave:Connect(function() tween(item, { BackgroundTransparency = 1 }, lib.cfg.Anim.Fast) end)
 			item.MouseButton1Click:Connect(function()
 				selected = v
@@ -935,14 +962,14 @@ function Lib:AddInput(group, text, placeholder, callback)
 	local lib = self
 	local S = lib.cfg.Surface
 	local r = row(group, 40)
-	local lbl = label(r, text, 13, S.SubText, lib.cfg.Font)
+	local lbl = label(r, text, 12, S.SubText, lib.cfg.Font)
 	lbl.Size = UDim2.new(1, 0, 0, 16)
 	local box = make("TextBox", {
 		Position = UDim2.fromOffset(0, 18),
 		Size = UDim2.new(1, 0, 0, 22),
 		BackgroundColor3 = S.Element,
 		PlaceholderText = placeholder or "Type here...",
-		PlaceholderColor3 = S.SubText,
+		PlaceholderColor3 = S.DimText,
 		Text = "",
 		TextColor3 = S.Text,
 		TextSize = 12,
@@ -951,7 +978,7 @@ function Lib:AddInput(group, text, placeholder, callback)
 	}, r)
 	corner(box, lib.cfg.Radius.Control)
 	local border = stroke(box, S.Stroke)
-	padding(box, 6)
+	padding(box, 8)
 	box.Focused:Connect(function()
 		tween(border, { Color = lib.cfg.Presets[lib.cfg.Preset].A }, lib.cfg.Anim.Base)
 	end)
@@ -965,7 +992,7 @@ function Lib:AddInput(group, text, placeholder, callback)
 	return api
 end
 
--- Button builder. primary = true uses the accent gradient.
+-- Button. primary = true uses the accent gradient, otherwise a dark button.
 local function makeButton(lib, parent, text, callback, primary)
 	local S = lib.cfg.Surface
 	local btn = make("TextButton", {
@@ -973,15 +1000,14 @@ local function makeButton(lib, parent, text, callback, primary)
 		BackgroundColor3 = S.Element,
 		Text = text,
 		TextColor3 = S.Text,
-		Font = lib.cfg.Font, TextSize = 12,
+		Font = lib.cfg.FontBold, TextSize = 12,
 		AutoButtonColor = false,
 		ClipsDescendants = true,
 	}, parent)
 	corner(btn, lib.cfg.Radius.Control)
 	if primary then
-		local g = paintAccent(lib, btn, 0)
+		paintAccent(lib, btn, 0)
 		btn.TextColor3 = Color3.new(1, 1, 1)
-		gradientHover(btn, g)
 	else
 		stroke(btn, S.Stroke)
 		plainHover(btn, S.Element, S.ElementHover)
@@ -996,12 +1022,12 @@ local function makeButton(lib, parent, text, callback, primary)
 end
 
 function Lib:AddButton(group, text, callback, primary)
-	local r = row(group, 24)
+	local r = row(group, 26)
 	return makeButton(self, r, text, callback, primary == true)
 end
 
 function Lib:AddButtonPair(group, textA, callbackA, textB, callbackB)
-	local r = row(group, 24)
+	local r = row(group, 26)
 	local a = make("Frame", { Size = UDim2.new(0.5, -3, 1, 0), BackgroundTransparency = 1 }, r)
 	local b = make("Frame", { Position = UDim2.new(0.5, 3, 0, 0), Size = UDim2.new(0.5, -3, 1, 0), BackgroundTransparency = 1 }, r)
 	makeButton(self, a, textA, callbackA, false)
@@ -1017,7 +1043,7 @@ function Lib:AddLabel(group, text)
 	return api
 end
 
--- Colorpicker: solid swatch on the right; click to expand a preset palette.
+-- Colorpicker: swatch on the right; click to show a preset palette.
 function Lib:AddColorPicker(group, text, default, callback)
 	local lib = self
 	local S = lib.cfg.Surface
@@ -1035,10 +1061,10 @@ function Lib:AddColorPicker(group, text, default, callback)
 	stroke(swatch, S.Stroke)
 
 	local palette = {
-		Color3.fromRGB(255, 80, 80), Color3.fromRGB(255, 170, 60),
-		Color3.fromRGB(240, 220, 80), Color3.fromRGB(90, 220, 120),
-		Color3.fromRGB(70, 180, 255), Color3.fromRGB(122, 169, 255),
-		Color3.fromRGB(255, 110, 200), Color3.fromRGB(230, 230, 240),
+		Color3.fromRGB(236, 62, 92), Color3.fromRGB(255, 150, 70),
+		Color3.fromRGB(240, 220, 80), Color3.fromRGB(90, 220, 130),
+		Color3.fromRGB(70, 180, 255), Color3.fromRGB(150, 116, 255),
+		Color3.fromRGB(255, 110, 200), Color3.fromRGB(235, 235, 242),
 	}
 	local pal = make("Frame", {
 		Position = UDim2.fromOffset(0, 22),
@@ -1120,11 +1146,8 @@ function Lib:AddKeybind(group, text, defaultKey, callback)
 	-- Set api.OnPress = function() ... end to react when the bound key is pressed.
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed or waiting then return end
-		if key and input.KeyCode == key then
-			tween(btn, { BackgroundColor3 = S.Selected }, lib.cfg.Anim.Fast).Completed:Connect(function()
-				tween(btn, { BackgroundColor3 = S.Element }, lib.cfg.Anim.Base)
-			end)
-			if api.OnPress then task.spawn(api.OnPress) end
+		if key and input.KeyCode == key and api.OnPress then
+			task.spawn(api.OnPress)
 		end
 	end)
 	return api
