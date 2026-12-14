@@ -317,11 +317,14 @@ Library.MinSize = if Library.IsMobile then Vector2.new(550, 200) else Vector2.ne
 
 --// Functions \\--
 local function ApplyDPIScale(Position)
+    if typeof(Position) ~= "UDim2" then
+        return Position
+    end
     return UDim2.new(Position.X.Scale, Position.X.Offset * DPIScale, Position.Y.Scale, Position.Y.Offset * DPIScale)
 end
 
 local function ApplyTextScale(TextSize)
-    return TextSize * DPIScale
+    return TextSize * DPIScale * (Library.FontConfig and Library.FontConfig.FontScale or 1)
 end
 
 local function GetTableSize(t)
@@ -502,8 +505,7 @@ function Library:AttemptSave()
     Library.SaveManager:Save()
 end
 
-
---// Font & UI Customization Helpers \--
+--// Font & UI Customization Helpers \\--
 Library.FontConfig = Library.FontConfig or {
     DefaultFont = Enum.Font.RobotoMono,
     HeaderFont = Enum.Font.GothamBold,
@@ -512,18 +514,7 @@ Library.FontConfig = Library.FontConfig or {
     StrokeEnabled = true,
     StrokeTransparency = 0,
 }
-Library.Font = Library.Font or Library.FontConfig.DefaultFont
-
-local function ApplyDPIScale(Position)
-    if typeof(Position) ~= "UDim2" then
-        return Position
-    end
-    return UDim2.new(Position.X.Scale, Position.X.Offset * DPIScale, Position.Y.Scale, Position.Y.Offset * DPIScale)
-end
-
-local function ApplyTextScale(TextSize)
-    return TextSize * DPIScale * (Library.FontConfig and Library.FontConfig.FontScale or 1)
-end
+Library.Font = Library.FontConfig.DefaultFont
 
 function Library:SetFont(NewFont, ApplyToExisting)
     assert(typeof(NewFont) == "EnumItem" and NewFont.EnumType == Enum.Font, "SetFont: expected Enum.Font")
@@ -749,7 +740,7 @@ function Library:MakeResizable(Instance, MinSize)
         Visible = true;
         ClipsDescendants = true;
         ZIndex = 1;
-        Parent = Instance;--Library.ScreenGui;
+        Parent = Instance;
     })
 
     local ResizerImage = Library:Create("ImageButton", {
@@ -1113,16 +1104,6 @@ function Library:RemoveFromRegistry(Instance)
 end
 
 function Library:UpdateColorsUsingRegistry()
-    -- TODO: Could have an "active" list of objects
-    -- where the active list only contains Visible objects.
-
-    -- IMPL: Could setup .Changed events on the AddToRegistry function
-    -- that listens for the "Visible" propert being changed.
-    -- Visible: true => Add to active list, and call UpdateColors function
-    -- Visible: false => Remove from active list.
-
-    -- The above would be especially efficient for a rainbow menu color or live color-changing.
-
     for Idx, Object in next, Library.Registry do
         for Property, ColorIdx in next, Object.Properties do
             if typeof(ColorIdx) == "string" then
@@ -1134,7 +1115,7 @@ function Library:UpdateColorsUsingRegistry()
     end
 end
 
-function Library:GiveSignal(Connection: RBXScriptConnection | RBXScriptSignal) -- Only used for signals not attached to library instances, as those should be cleaned up on object destruction by Roblox
+function Library:GiveSignal(Connection: RBXScriptConnection | RBXScriptSignal)
     local ConnectionType = typeof(Connection)
     if Connection and (ConnectionType == "RBXScriptConnection" or ConnectionType == "RBXScriptSignal") then
         table.insert(Library.Signals, Connection)
@@ -1180,7 +1161,7 @@ Library:GiveSignal(ScreenGui.DescendantRemoving:Connect(function(Instance)
 end))
 
 --// Templates \\--
-local Templates = { -- TO-DO: do it for missing elements.
+local Templates = {
     --// Window \\--
     Window = {
         Title = "No Title",
@@ -1217,20 +1198,19 @@ local BaseAddons = {}
 do
     local BaseAddonsFuncs = {}
 
-        function BaseAddonsFuncs:AddKeyPicker(Idx, Info)
+    function BaseAddonsFuncs:AddKeyPicker(Idx, Info)
         local ParentObj = self
         local ToggleLabel = self.TextLabel
-        --local Container = self.Container;
 
         assert(Info.Default, string.format("AddKeyPicker (IDX: %s): Missing default value.", tostring(Idx)))
 
         local KeyPicker = {
-            Value = nil; -- Key
-            Modifiers = {}; -- Modifiers
-            DisplayValue = nil; -- Picker Text
+            Value = nil;
+            Modifiers = {};
+            DisplayValue = nil;
 
             Toggled = false;
-            Mode = Info.Mode or "Toggle"; -- Always, Toggle, Hold, Press
+            Mode = Info.Mode or "Toggle";
             Type = "KeyPicker";
             Callback = Info.Callback or function(Value) end;
             ChangedCallback = Info.ChangedCallback or function(New) end;
@@ -1506,7 +1486,7 @@ do
                 KeybindsToggleLabel.Position = if KeybindsToggle.Normal then UDim2.new(1, -13, 0, -1) else UDim2.new(1, 6, 0, -1)
             end
 
-            KeyPicker.DoClick = function(...) end --// make luau lsp shut up
+            KeyPicker.DoClick = function(...) end
             Library:GiveSignal(KeybindsToggleRegion.InputBegan:Connect(function(Input)
                 if Library.Unloaded then
                     return
@@ -1563,7 +1543,7 @@ do
         local ModeButtons = {}
         local UnbindButton = {}
 
-        for Idx, Mode in next, Modes do
+        for _, Mode in next, Modes do
             local ModeButton = {}
 
             local Label = Library:CreateLabel({
@@ -1638,7 +1618,7 @@ do
                 Parent = UnbindInner;
             })
 
-            KeyPicker.SetValue = function(...) end --// make luau lsp shut up
+            KeyPicker.SetValue = function(...) end
             function UnbindButton:UnbindKey()
                 KeyPicker:SetValue({ nil, KeyPicker.Mode, {} })
                 ModeSelectOuter.Visible = false
@@ -1772,7 +1752,6 @@ do
 
         function KeyPicker:OnChanged(Callback)
             KeyPicker.Changed = Callback
-            -- Callback(KeyPicker.Value)
         end
 
         if ParentObj.Addons then
@@ -1810,7 +1789,6 @@ do
 
                 KeyPicker:Display("...")
 
-                -- Wait for an non modifier key --
                 local Input
                 local ActiveModifiers = {}
 
@@ -1826,7 +1804,6 @@ do
                 repeat
                     task.wait()
 
-                    -- Wait for any input --
                     KeyPicker:Display("...")
 
                     if GetInput() then
@@ -1835,12 +1812,10 @@ do
                         return
                     end
 
-                    -- Escape --
                     if Input.KeyCode == Enum.KeyCode.Escape then
                         break
                     end
 
-                    -- Handle modifier keys --
                     if IsModifierInput(Input) then
                         local StopLoop = false
 
@@ -1850,30 +1825,26 @@ do
                                 task.wait(0.075)
 
                                 if InputService:IsKeyDown(Input.KeyCode) then
-                                    -- Add modifier to the key list --
                                     if not table.find(ActiveModifiers, ModifiersInput[Input.KeyCode]) then
                                         ActiveModifiers[#ActiveModifiers + 1] = ModifiersInput[Input.KeyCode]
                                         KeyPicker:Display(table.concat(ActiveModifiers, " + ") .. " + ...")
                                     end
 
-                                    -- Wait for another input --
                                     if GetInput() then
                                         StopLoop = true
-                                        break -- Invalid Input
+                                        break
                                     end
 
-                                    -- Escape --
                                     if Input.KeyCode == Enum.KeyCode.Escape then
                                         break
                                     end
 
-                                    -- Stop loop if its a normal key --
                                     if not IsModifierInput(Input) then
                                         break
                                     end
                                 else
                                     if not table.find(ActiveModifiers, ModifiersInput[Input.KeyCode]) then
-                                        break -- Modifier is meant to be used as a normal key --
+                                        break
                                     end
                                 end
                             end
@@ -1886,7 +1857,7 @@ do
                         end
                     end
 
-                    break -- Input found, end loop
+                    break
                 until false
 
                 local Key = "Unknown"
@@ -1901,7 +1872,6 @@ do
                 KeyPicker.Toggled = false
                 KeyPicker:SetValue({ Key, KeyPicker.Mode, ActiveModifiers })
 
-                -- RunService.RenderStepped:Wait()
                 repeat task.wait() until not IsInputDown(Input) or InputService:GetFocusedTextBox()
                 Picking = false
 
@@ -1991,7 +1961,6 @@ do
     function BaseAddonsFuncs:AddColorPicker(Idx, Info)
         local ParentObj = self
         local ToggleLabel = self.TextLabel
-        --local Container = self.Container;
 
         assert(Info.Default, string.format("AddColorPicker (IDX: %s): Missing default value.", tostring(Idx)))
 
@@ -2044,8 +2013,6 @@ do
             Parent = ToggleLabel;
         })
 
-        -- Transparency image taken from https://github.com/matas3535/SplixPrivateDrawingLibrary/blob/main/Library.lua cus i'm lazy
-        -- local CheckerFrame = 
         Library:Create("ImageLabel", {
             BorderSizePixel = 0;
             Size = UDim2.new(0, 27, 0, 13);
@@ -2054,11 +2021,6 @@ do
             Visible = not not Info.Transparency;
             Parent = DisplayFrame;
         })
-
-        -- 1/16/23
-        -- Rewrote this to be placed inside the Library ScreenGui
-        -- There was some issue which caused RelativeOffset to be way off
-        -- Thus the color picker would never show
 
         local PickerFrameOuter = Library:Create("Frame", {
             Name = "Color";
@@ -2127,7 +2089,6 @@ do
             Parent = SatVibMap;
         })
 
-        -- local CursorInner = 
         Library:Create("ImageLabel", {
             Size = UDim2.new(0, CursorOuter.Size.X.Offset - 2, 0, CursorOuter.Size.Y.Offset - 2);
             Position = UDim2.new(0, 1, 0, 1);
@@ -2166,7 +2127,7 @@ do
             BorderColor3 = Color3.new(0, 0, 0);
             Position = UDim2.fromOffset(4, 228),
             Size = UDim2.new(0.5, -6, 0, 20),
-            ZIndex = 18,
+            ZIndex = 18;
             Parent = PickerFrameInner;
         })
 
@@ -2175,7 +2136,7 @@ do
             BorderColor3 = Library.OutlineColor;
             BorderMode = Enum.BorderMode.Inset;
             Size = UDim2.new(1, 0, 1, 0);
-            ZIndex = 18,
+            ZIndex = 18;
             Parent = HueBoxOuter;
         })
 
@@ -2258,13 +2219,12 @@ do
             })
         end
 
-        -- local DisplayLabel = 
         Library:CreateLabel({
             Size = UDim2.new(1, 0, 0, 14);
             Position = UDim2.fromOffset(5, 5);
             TextXAlignment = Enum.TextXAlignment.Left;
             TextSize = 14;
-            Text = ColorPicker.Title,--Info.Default;
+            Text = ColorPicker.Title;
             TextWrapped = false;
             ZIndex = 16;
             Parent = PickerFrameInner;
@@ -2312,7 +2272,7 @@ do
 
             local function updateMenuSize()
                 local menuWidth = 60
-                for i, label in next, ContextMenu.Inner:GetChildren() do
+                for _, label in next, ContextMenu.Inner:GetChildren() do
                     if label:IsA("TextLabel") then
                         menuWidth = math.max(menuWidth, label.TextBounds.X)
                     end
@@ -2385,7 +2345,7 @@ do
                 Library:Notify("Copied color!", 2)
             end)
 
-            ColorPicker.SetValueRGB = function(...) end --// make luau lsp shut up
+            ColorPicker.SetValueRGB = function(...) end
             ContextMenu:AddOption("Paste color", function()
                 if not Library.ColorClipboard then
                     Library:Notify("You have not copied a color!", 2)
@@ -2422,7 +2382,6 @@ do
             table.insert(SequenceTable, ColorSequenceKeypoint.new(Hue, Color3.fromHSV(Hue, 1, 1)))
         end
 
-        -- local HueSelectorGradient =
         Library:Create("UIGradient", {
             Color = ColorSequence.new(SequenceTable);
             Rotation = 90;
@@ -2460,7 +2419,7 @@ do
         end
 
         function ColorPicker:Show()
-            for Frame, Val in next, Library.OpenedFrames do
+            for Frame, _ in next, Library.OpenedFrames do
                 if Frame.Name == "Color" then
                     Frame.Visible = false
                     Library.OpenedFrames[Frame] = nil
@@ -2669,7 +2628,7 @@ do
 
             Multi = Info.Multi;
             Type = "Dropdown";
-            SpecialType = Info.SpecialType; -- can be either "Player" or "Team"
+            SpecialType = Info.SpecialType;
             Visible = if typeof(Info.Visible) == "boolean" then Info.Visible else true;
             Disabled = if typeof(Info.Disabled) == "boolean" then Info.Disabled else false;
             Callback = Info.Callback or function(Value) end;
@@ -2875,7 +2834,7 @@ do
             local Str = ""
 
             if Info.Multi and typeof(SelectedValue) == "table" then
-                for Idx, Value in next, Dropdown.Values do
+                for _, Value in next, Dropdown.Values do
                     if SelectedValue[Value] then
                         Str = Str .. tostring(Info.FormatDisplayValue and Info.FormatDisplayValue(Value) or Value) .. ", "
                     end
@@ -2906,7 +2865,7 @@ do
             if Info.Multi then
                 local T = {}
 
-                for Value, Bool in next, Dropdown.Value do
+                for Value, _ in next, Dropdown.Value do
                     table.insert(T, Value)
                 end
 
@@ -2930,7 +2889,7 @@ do
             local Count = 0
             OpenedXSizeForList = DropdownOuter.AbsoluteSize.X + 0.5
 
-            for Idx, Value in next, Values do
+            for _, Value in next, Values do
                 local StringValue = tostring(Info.FormatListValue and Info.FormatListValue(Value) or Value)
                 if Info.Searchable and not string.lower(StringValue):match(string.lower(DropdownInnerSearch.Text)) then
                     continue
@@ -2994,7 +2953,7 @@ do
                 end
 
                 if not IsDisabled then
-                    Button.MouseButton1Click:Connect(function(Input)
+                    Button.MouseButton1Click:Connect(function()
                         local Try = not Selected
 
                         if Dropdown:GetActiveValues() == 1 and (not Try) and (not Info.AllowNull) then
@@ -3048,8 +3007,6 @@ do
             
             Scrolling.CanvasSize = UDim2.fromOffset(0, (Count * (20 * DPIScale)) + 1)
 
-            -- Workaround for silly roblox bug - not sure why it happens but sometimes the dropdown list will be empty
-            -- ... and for some reason refreshing the Visible property fixes the issue??????? thanks roblox!
             Scrolling.Visible = false
             Scrolling.Visible = true
 
@@ -3169,12 +3126,6 @@ do
 
         function Dropdown:OnChanged(Func)
             Dropdown.Changed = Func
-
-            -- if Dropdown.Disabled then
-            --     return;
-            -- end;
-
-            -- Library:SafeCallback(Func, Dropdown.Value);
         end
 
         function Dropdown:SetValue(Value)
@@ -3207,7 +3158,6 @@ do
         end
 
         function Dropdown:SetText(...)
-            -- This is an Compat dropdown for Toggles, it doesn't have an TextLabel --
             return
         end
 
@@ -3473,7 +3423,6 @@ do
             Type = "Label"
         }
 
-        -- local Blank = nil
         local Groupbox = self
         local Container = Groupbox.Container
 
@@ -3519,14 +3468,12 @@ do
             setmetatable(Label, BaseAddons)
         end
 
-        -- Blank = 
         Groupbox:AddBlank(5)
         Groupbox:Resize()
 
         table.insert(Groupbox.Elements, Label)
         
         if Data.Idx then
-            -- Options[Data.Idx] = Label;
             Labels[Data.Idx] = Label
         else
             table.insert(Labels, Label)
@@ -3549,7 +3496,7 @@ do
         local Container = Groupbox.Container
         local IsVisible = if typeof(Button.Visible) == "boolean" then Button.Visible else true
 
-        local function CreateBaseButton(Button)
+        local function CreateBaseButton(BtnInfo)
             local Outer = Library:Create("Frame", {
                 BackgroundColor3 = Color3.new(0, 0, 0);
                 BorderColor3 = Color3.new(0, 0, 0);
@@ -3570,7 +3517,7 @@ do
             local Label = Library:CreateLabel({
                 Size = UDim2.new(1, 0, 1, 0);
                 TextSize = 14;
-                Text = Button.Text;
+                Text = BtnInfo.Text;
                 ZIndex = 6;
                 Parent = Inner;
                 RichText = true;
@@ -3602,11 +3549,10 @@ do
             return Outer, Inner, Label
         end
 
-        local function InitEvents(Button)
+        local function InitEvents(BtnInfo)
             local function WaitForEvent(event, timeout, validator)
                 local bindable = Instance.new("BindableEvent")
                 local connection = event:Once(function(...)
-
                     if typeof(validator) == "function" and validator(...) then
                         bindable:Fire(true)
                     else
@@ -3634,39 +3580,39 @@ do
                 end
             end
 
-            Button.Outer.InputBegan:Connect(function(Input)
-                if Button.Disabled then
+            BtnInfo.Outer.InputBegan:Connect(function(Input)
+                if BtnInfo.Disabled then
                     return
                 end
 
                 if not ValidateClick(Input) then return end
-                if Button.Locked then return end
+                if BtnInfo.Locked then return end
 
-                if Button.DoubleClick then
-                    Library:RemoveFromRegistry(Button.Label)
-                    Library:AddToRegistry(Button.Label, { TextColor3 = "AccentColor" })
+                if BtnInfo.DoubleClick then
+                    Library:RemoveFromRegistry(BtnInfo.Label)
+                    Library:AddToRegistry(BtnInfo.Label, { TextColor3 = "AccentColor" })
 
-                    Button.Label.TextColor3 = Library.AccentColor
-                    Button.Label.Text = "Are you sure?"
-                    Button.Locked = true
+                    BtnInfo.Label.TextColor3 = Library.AccentColor
+                    BtnInfo.Label.Text = "Are you sure?"
+                    BtnInfo.Locked = true
 
-                    local clicked = WaitForEvent(Button.Outer.InputBegan, 0.5, ValidateClick)
+                    local clicked = WaitForEvent(BtnInfo.Outer.InputBegan, 0.5, ValidateClick)
 
-                    Library:RemoveFromRegistry(Button.Label)
-                    Library:AddToRegistry(Button.Label, { TextColor3 = "FontColor" })
+                    Library:RemoveFromRegistry(BtnInfo.Label)
+                    Library:AddToRegistry(BtnInfo.Label, { TextColor3 = "FontColor" })
 
-                    Button.Label.TextColor3 = Library.FontColor
-                    Button.Label.Text = Button.Text
-                    task.defer(rawset, Button, "Locked", false)
+                    BtnInfo.Label.TextColor3 = Library.FontColor
+                    BtnInfo.Label.Text = BtnInfo.Text
+                    task.defer(rawset, BtnInfo, "Locked", false)
 
                     if clicked then
-                        Library:SafeCallback(Button.Func)
+                        Library:SafeCallback(BtnInfo.Func)
                     end
 
                     return
                 end
 
-                Library:SafeCallback(Button.Func)
+                Library:SafeCallback(BtnInfo.Func)
             end)
         end
 
@@ -3913,12 +3859,6 @@ do
 
         function Textbox:OnChanged(Func)
             Textbox.Changed = Func
-
-            -- if Textbox.Disabled then
-            --     return;
-            -- end;
-
-            -- Library:SafeCallback(Func, Textbox.Value);
         end
 
         function Textbox:UpdateColors()
@@ -3992,28 +3932,20 @@ do
             end)
         end
 
-        -- https://devforum.roblox.com/t/how-to-make-textboxes-follow-current-cursor-position/1368429/6
-        -- thank you nicemike40 :)
-
         local function Update()
             local PADDING = 2
             local reveal = TextBoxContainer.AbsoluteSize.X
 
             if not Box:IsFocused() or Box.TextBounds.X <= reveal - 2 * PADDING then
-                -- we aren't focused, or we fit so be normal
                 Box.Position = UDim2.new(0, PADDING, 0, 0)
             else
-                -- we are focused and don't fit, so adjust position
                 local cursor = Box.CursorPosition
                 if cursor ~= -1 then
-                    -- calculate pixel width of text from start to cursor
                     local subtext = string.sub(Box.Text, 1, cursor-1)
                     local width = TextService:GetTextSize(subtext, Box.TextSize, Box.Font, Vector2.new(math.huge, math.huge)).X
 
-                    -- check if we're inside the box with the cursor
                     local currentCursorPos = Box.Position.X.Offset + width
 
-                    -- adjust if necessary
                     if currentCursorPos < PADDING then
                         Box.Position = UDim2.fromOffset(PADDING-width, 0)
                     elseif currentCursorPos > reveal - PADDING - 1 then
@@ -4099,7 +4031,7 @@ do
         })
 
         local ToggleLabel = Library:CreateLabel({
-            Size = UDim2.new(1, -19, 0, 11); -- size of toggle box (13) + size offset of previous layout (6)
+            Size = UDim2.new(1, -19, 0, 11);
             Position = UDim2.new(0, 19, 0, 0);
             TextSize = 14;
             Text = Info.Text;
@@ -4175,12 +4107,6 @@ do
 
         function Toggle:OnChanged(Func)
             Toggle.Changed = Func
-
-            -- if Toggle.Disabled then
-            --     return;
-            -- end;
-
-            -- Library:SafeCallback(Func, Toggle.Value);
         end
 
         function Toggle:SetValue(Bool)
@@ -4245,7 +4171,7 @@ do
                     if Library:MouseIsOverFrame(Addon.DisplayFrame) then return end
                 end
 
-                Toggle:SetValue(not Toggle.Value) -- Why was it not like this from the start?
+                Toggle:SetValue(not Toggle.Value)
                 Library:AttemptSave()
             end
         end)
@@ -4445,18 +4371,11 @@ do
             local X = Library:MapValue(Slider.Value, Slider.Min, Slider.Max, 0, 1)
             Fill.Size = UDim2.new(X, 0, 1, 0)
 
-            -- I have no idea what this is
             HideBorderRight.Visible = not (X == 1 or X == 0)
         end
 
         function Slider:OnChanged(Func)
             Slider.Changed = Func
-
-            -- if Slider.Disabled then
-            --     return;
-            -- end;
-            
-            -- Library:SafeCallback(Func, Slider.Value);
         end
 
         local function Round(Value)
@@ -4584,7 +4503,7 @@ do
 
                 while InputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1 or Enum.UserInputType.Touch) do
                     local nMPos = Mouse.X
-                    local nXOffset = math.clamp(gPos + (nMPos - mPos) + Diff, 0, Slider.MaxSize) -- what in tarnation are these variable names
+                    local nXOffset = math.clamp(gPos + (nMPos - mPos) + Diff, 0, Slider.MaxSize)
                     local nXScale = Library:MapValue(nXOffset, 0, Slider.MaxSize, 0, 1)
 
                     local nValue = Slider:GetValueFromXScale(nXScale)
@@ -4664,7 +4583,7 @@ do
 
             Multi = Info.Multi;
             Type = "Dropdown";
-            SpecialType = Info.SpecialType; -- can be either "Player" or "Team"
+            SpecialType = Info.SpecialType;
             Visible = if typeof(Info.Visible) == "boolean" then Info.Visible else true;
             Disabled = if typeof(Info.Disabled) == "boolean" then Info.Disabled else false;
             Callback = Info.Callback or function(Value) end;
@@ -4889,7 +4808,7 @@ do
             local Str = ""
 
             if Info.Multi then
-                for Idx, Value in next, Values do
+                for _, Value in next, Values do
                     if Dropdown.Value[Value] then
                         Str = Str .. tostring(Info.FormatDisplayValue and Info.FormatDisplayValue(Value) or Value) .. ", "
                     end
@@ -4911,7 +4830,7 @@ do
             if Info.Multi then
                 local T = {}
 
-                for Value, Bool in next, Dropdown.Value do
+                for Value, _ in next, Dropdown.Value do
                     table.insert(T, Value)
                 end
 
@@ -4933,7 +4852,7 @@ do
             end
 
             local Count = 0
-            for Idx, Value in next, Values do
+            for _, Value in next, Values do
                 local StringValue = tostring(Info.FormatListValue and Info.FormatListValue(Value) or Value)
                 if Info.Searchable and not string.lower(StringValue):match(string.lower(DropdownInnerSearch.Text)) then
                     continue
@@ -4997,7 +4916,7 @@ do
                 end
 
                 if not IsDisabled then
-                    Button.MouseButton1Click:Connect(function(Input)
+                    Button.MouseButton1Click:Connect(function()
                         local Try = not Selected
 
                         if Dropdown:GetActiveValues() == 1 and (not Try) and (not Info.AllowNull) then
@@ -5045,8 +4964,6 @@ do
 
             Scrolling.CanvasSize = UDim2.fromOffset(0, (Count * (20 * DPIScale)) + 1)
 
-            -- Workaround for silly roblox bug - not sure why it happens but sometimes the dropdown list will be empty
-            -- ... and for some reason refreshing the Visible property fixes the issue??????? thanks roblox!
             Scrolling.Visible = false
             Scrolling.Visible = true
 
@@ -5167,12 +5084,6 @@ do
 
         function Dropdown:OnChanged(Func)
             Dropdown.Changed = Func
-
-            -- if Dropdown.Disabled then
-            --     return;
-            -- end;
-
-            -- Library:SafeCallback(Func, Dropdown.Value);
         end
 
         function Dropdown:SetValue(Value)
@@ -5485,7 +5396,7 @@ do
             end
         end)
 
-        Library:GiveSignal(InputService.TouchPinch:Connect(function(touchPositions, scale, velocity, state)
+        Library:GiveSignal(InputService.TouchPinch:Connect(function(touchPositions, _, _, state)
             if Library.Unloaded then
                 return
             end
@@ -6068,7 +5979,6 @@ do
         local BoxInner = Library:Create("Frame", {
             BackgroundColor3 = Library.BackgroundColor;
             BorderColor3 = Color3.new(0, 0, 0);
-            -- BorderMode = Enum.BorderMode.Inset;
             Size = UDim2.new(1, -2, 1, -2);
             Position = UDim2.new(0, 1, 0, 1);
             ZIndex = 4;
@@ -6231,7 +6141,6 @@ do
 
     Library.KeybindFrame = KeybindOuter
     Library.KeybindContainer = KeybindContainer
-    Library:MakeDraggable(KeybindOuter)
 end
 
 --// Watermark \\--
@@ -6441,7 +6350,6 @@ do
         local TextSizeOffsetX = -4
         local TextSizeOffsetY = 0
 
-        local IconLabel
         if Data.Icon then
             local ParsedIcon = Library:GetCustomIcon(Data.Icon)
             if ParsedIcon then
@@ -6453,7 +6361,7 @@ do
                     TextPosition = UDim2.new(0, 24, 0, 0)
                 end
 
-                IconLabel = Library:Create("ImageLabel", {
+                local IconLabel = Library:Create("ImageLabel", {
                     BackgroundTransparency = 1,
                     AnchorPoint = Vector2.new(0, 0.5),
                     Position = if Side == "left" then UDim2.new(0, 6, 0.5, 0) else UDim2.new(0, 4, 0.5, 0),
@@ -6490,7 +6398,7 @@ do
             Parent = InnerFrame;
         })
 
-        local SideColor = Library:Create("Frame", {
+        Library:Create("Frame", {
             AnchorPoint = Side == "left" and Vector2.new(0, 0) or Vector2.new(1, 0);
             Position = Side == "left" and UDim2.new(0, -1, 0, -1) or UDim2.new(1, -1, 0, -1);
             BackgroundColor3 = Library.AccentColor;
@@ -6500,7 +6408,7 @@ do
             Parent = NotifyOuter;
         })
 
-        Library:AddToRegistry(SideColor, {
+        Library:AddToRegistry(NotifyOuter:FindFirstChildOfClass("Frame"), {
             BackgroundColor3 = "AccentColor";
         }, true)
 
@@ -6874,7 +6782,7 @@ function Library:CreateWindow(...)
             PaddingTop = UDim.new(0, 15),
             Parent = InnerContainer,
         })
-        local _InnerListLayout = Library:Create("UIListLayout", {
+        Library:Create("UIListLayout", {
             Padding = UDim.new(0, 10),
             SortOrder = Enum.SortOrder.LayoutOrder,
             Parent = InnerContainer,
@@ -7210,7 +7118,7 @@ function Library:CreateWindow(...)
 
             local ButtonWrap = {
                 Container = ButtonContainer,
-                SetDisabled = function(self, Disabled)
+                SetDisabled = function(_, Disabled)
                     IsActive = not Disabled
                     if Disabled then
                         TweenService:Create(TextBtn, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.5 }):Play()
@@ -7338,7 +7246,7 @@ function Library:CreateWindow(...)
         local TopBarLabelStroke
         local TopBarHighlight
         local TopBar, TopBarInner, TopBarLabel, TopBarTextLabel, TopBarScrollingFrame
-do
+        do
             TopBar = Library:Create("Frame", {
                 BackgroundColor3 = Library.BackgroundColor;
                 BorderColor3 = Color3.fromRGB(248, 51, 51);
@@ -7353,7 +7261,6 @@ do
             TopBarInner = Library:Create("Frame", {
                 BackgroundColor3 = Color3.fromRGB(117, 22, 17);
                 BorderColor3 = Color3.new();
-                -- BorderMode = Enum.BorderMode.Inset;
                 Size = UDim2.new(1, -2, 1, -2);
                 Position = UDim2.new(0, 1, 0, 1);
                 ZIndex = 4;
@@ -7553,8 +7460,7 @@ do
             TopBar.Visible = Tab.WarningBox.Visible
             TopBarLabel.Text = Tab.WarningBox.Title
             TopBarTextLabel.Text = Tab.WarningBox.Text
-            if TopBar.Visible then Tab:Resize()
-end
+            if TopBar.Visible then Tab:Resize() end
 
             TopBar.BorderColor3 = Tab.WarningBox.IsNormal == true and Color3.fromRGB(27, 42, 53) or Color3.fromRGB(248, 51, 51)
             TopBarInner.BorderColor3 = Tab.WarningBox.IsNormal == true and Library.OutlineColor or Color3.fromRGB(0, 0, 0)
@@ -7579,8 +7485,8 @@ end
 
         function Tab:ShowTab()
             Library.ActiveTab = Name
-            for _, Tab in next, Window.Tabs do
-                Tab:HideTab()
+            for _, TabItem in next, Window.Tabs do
+                TabItem:HideTab()
             end
 
             Blocker.BackgroundTransparency = 0
@@ -7609,13 +7515,13 @@ end
             return { ["Left"] = LeftSide, ["Right"] = RightSide }
         end
 
-        function Tab:SetName(Name)
-            if typeof(Name) == "string" then
-                Tab.Name = Name
+        function Tab:SetName(NewName)
+            if typeof(NewName) == "string" then
+                Tab.Name = NewName
 
-                local TabButtonWidth = Library:GetTextBounds(Tab.Name, Library.Font, 16)
+                local TabButtonWidthNew = Library:GetTextBounds(Tab.Name, Library.Font, 16)
 
-                TabButton.Size = UDim2.new(0, TabButtonWidth + 8 + 4, 0.85, 0)
+                TabButton.Size = UDim2.new(0, TabButtonWidthNew + 8 + 4, 0.85, 0)
                 TabButtonLabel.Text = Tab.Name
             end
         end
@@ -7645,7 +7551,6 @@ end
             local BoxInner = Library:Create("Frame", {
                 BackgroundColor3 = Library.BackgroundColor;
                 BorderColor3 = Color3.new(0, 0, 0);
-                -- BorderMode = Enum.BorderMode.Inset;
                 Size = UDim2.new(1, -2, 1, -2);
                 Position = UDim2.new(0, 1, 0, 1);
                 ZIndex = 4;
@@ -7668,7 +7573,6 @@ end
                 BackgroundColor3 = "AccentColor";
             })
 
-            -- local GroupboxLabel = 
             Library:CreateLabel({
                 Size = UDim2.new(1, 0, 0, 18);
                 Position = UDim2.new(0, 4, 0, 2);
@@ -7705,28 +7609,107 @@ end
                 BoxOuter.Size = UDim2.new(1, 0, 0, (20 * DPIScale + Size) + 2 + 2)
             end
 
-            Groupbox.Container = Container
-            setmetatable(Groupbox, BaseGroupbox)
+            function Groupbox:AddDependencyBox()
+                local Depbox = {
+                    Elements = {};
+                    Dependencies = {};
+                    TableType = "DepBox";
+                }
 
-            Groupbox:AddBlank(3)
-            Groupbox:Resize()
+                local Holder = Library:Create("Frame", {
+                    BackgroundTransparency = 1;
+                    Size = UDim2.new(1, 0, 0, 0);
+                    Visible = false;
+                    Parent = Container;
+                })
+
+                local Frame = Library:Create("Frame", {
+                    BackgroundTransparency = 1;
+                    Size = UDim2.new(1, 0, 1, 0);
+                    Visible = true;
+                    Parent = Holder;
+                })
+
+                local Layout = Library:Create("UIListLayout", {
+                    FillDirection = Enum.FillDirection.Vertical;
+                    SortOrder = Enum.SortOrder.LayoutOrder;
+                    Parent = Frame;
+                })
+
+                function Depbox:Resize()
+                    Holder.Size = UDim2.new(1, 0, 0, Layout.AbsoluteContentSize.Y)
+                    Groupbox:Resize()
+                end
+
+                Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+                    Depbox:Resize()
+                end)
+
+                Holder:GetPropertyChangedSignal("Visible"):Connect(function()
+                    Depbox:Resize()
+                end)
+
+                function Depbox:Update()
+                    for _, Dependency in next, Depbox.Dependencies do
+                        local Elem = Dependency[1]
+                        local Value = Dependency[2]
+
+                        if if Elem.Multi then not table.find(Elem:GetActiveValues(), Value) else Elem.Value ~= Value then
+                            Holder.Visible = false
+                            Depbox:Resize()
+                            return
+                        end
+                    end
+
+                    Holder.Visible = true
+                    Depbox:Resize()
+                end
+
+                function Depbox:SetupDependencies(Dependencies)
+                    for _, Dependency in next, Dependencies do
+                        assert(typeof(Dependency) == "table", "SetupDependencies: Dependency is not of type `table`.")
+                        assert(Dependency[1], "SetupDependencies: Dependency is missing element argument.")
+                        assert(Dependency[2] ~= nil, "SetupDependencies: Dependency is missing value argument.")
+                    end
+
+                    Depbox.Dependencies = Dependencies
+                    Depbox:Update()
+                end
+
+                Depbox.Container = Frame
+
+                setmetatable(Depbox, BaseGroupbox)
+
+                table.insert(Groupbox.Elements, Depbox)
+                table.insert(Library.DependencyBoxes, Depbox)
+
+                return Depbox
+            end
+
+            Depbox:Resize()
 
             Tab.Groupboxes[Info.Name] = Groupbox
+            table.insert(Tab.Groupboxes, Groupbox)
 
             return Groupbox
         end
 
-        function Tab:AddLeftGroupbox(Name)
-            return Tab:AddGroupbox({ Side = 1; Name = Name; })
+        function Tab:AddLeftGroupbox(Info)
+            local GroupboxInfo = if typeof(Info) == "table" then Info else { Name = Info }
+            GroupboxInfo.Side = 1
+            return Tab:AddGroupbox(GroupboxInfo)
         end
 
-        function Tab:AddRightGroupbox(Name)
-            return Tab:AddGroupbox({ Side = 2; Name = Name; })
+        function Tab:AddRightGroupbox(Info)
+            local GroupboxInfo = if typeof(Info) == "table" then Info else { Name = Info }
+            GroupboxInfo.Side = 2
+            return Tab:AddGroupbox(GroupboxInfo)
         end
 
         function Tab:AddTabbox(Info)
             local Tabbox = {
                 Tabs = {};
+                TableType = "Tabbox";
             }
 
             local BoxOuter = Library:Create("Frame", {
@@ -7746,7 +7729,6 @@ end
             local BoxInner = Library:Create("Frame", {
                 BackgroundColor3 = Library.BackgroundColor;
                 BorderColor3 = Color3.new(0, 0, 0);
-                -- BorderMode = Enum.BorderMode.Inset;
                 Size = UDim2.new(1, -2, 1, -2);
                 Position = UDim2.new(0, 1, 0, 1);
                 ZIndex = 4;
@@ -7761,7 +7743,7 @@ end
                 BackgroundColor3 = Library.AccentColor;
                 BorderSizePixel = 0;
                 Size = UDim2.new(1, 0, 0, 2);
-                ZIndex = 10;
+                ZIndex = 5;
                 Parent = BoxInner;
             })
 
@@ -7769,71 +7751,82 @@ end
                 BackgroundColor3 = "AccentColor";
             })
 
-            local TabboxButtons = Library:Create("Frame", {
+            local TabboxTabArea = Library:Create("Frame", {
                 BackgroundTransparency = 1;
-                Position = UDim2.new(0, 0, 0, 1);
-                Size = UDim2.new(1, 0, 0, 18);
+                Position = UDim2.new(0, 0, 0, 2);
+                Size = UDim2.new(1, 0, 0, 20);
                 ZIndex = 5;
                 Parent = BoxInner;
             })
 
             Library:Create("UIListLayout", {
+                Padding = UDim.new(0, 0);
                 FillDirection = Enum.FillDirection.Horizontal;
-                HorizontalAlignment = Enum.HorizontalAlignment.Left;
                 SortOrder = Enum.SortOrder.LayoutOrder;
-                Parent = TabboxButtons;
+                Parent = TabboxTabArea;
             })
 
-            function Tabbox:AddTab(Name)
-                local Tab = {
+            function Tabbox:Resize()
+                local TabboxTab = Tabbox:GetActiveTab()
+                if not TabboxTab then return end
+
+                local Size = 0
+
+                for _, Element in next, TabboxTab.Container:GetChildren() do
+                    if (not Element:IsA("UIListLayout")) and Element.Visible then
+                        Size = Size + Element.Size.Y.Offset
+                    end
+                end
+
+                BoxOuter.Size = UDim2.new(1, 0, 0, (20 * DPIScale + Size) + 2 + 2)
+            end
+
+            function Tabbox:GetActiveTab()
+                for _, TabItem in next, Tabbox.Tabs do
+                    if TabItem.Selected then
+                        return TabItem
+                    end
+                end
+
+                return nil
+            end
+
+            function Tabbox:AddTab(TabName)
+                local TabboxTab = {
                     Elements = {};
-                    Container = nil;
-                    TableType = "TabboxTab";
+                    Selected = false;
                 }
 
-                local Button = Library:Create("Frame", {
-                    BackgroundColor3 = Library.MainColor;
+                local TabButtonWidthNew = Library:GetTextBounds(TabName, Library.Font, 14)
+
+                local TabButton = Library:Create("TextButton", {
+                    AutoButtonColor = false;
+                    BackgroundColor3 = Library.BackgroundColor;
                     BorderColor3 = Color3.new(0, 0, 0);
-                    Size = UDim2.new(0.5, 0, 1, 0);
-                    ZIndex = 6;
-                    Parent = TabboxButtons;
+                    Size = UDim2.new(0, TabButtonWidthNew + 12, 1, 0);
+                    Text = "";
+                    ZIndex = 5;
+                    Parent = TabboxTabArea;
                 })
 
-                Library:AddToRegistry(Button, {
-                    BackgroundColor3 = "MainColor";
+                Library:AddToRegistry(TabButton, {
+                    BackgroundColor3 = "BackgroundColor";
                 })
 
-                -- local ButtonLabel = 
-                Library:CreateLabel({
+                local TabLabel = Library:CreateLabel({
                     Size = UDim2.new(1, 0, 1, 0);
                     TextSize = 14;
-                    Text = Name;
-                    TextXAlignment = Enum.TextXAlignment.Center;
-                    ZIndex = 7;
-                    Parent = Button;
-                    RichText = true;
-                })
-
-                local Block = Library:Create("Frame", {
-                    BackgroundColor3 = Library.BackgroundColor;
-                    BorderSizePixel = 0;
-                    Position = UDim2.new(0, 0, 1, 0);
-                    Size = UDim2.new(1, 0, 0, 1);
-                    Visible = false;
-                    ZIndex = 9;
-                    Parent = Button;
-                })
-
-                Library:AddToRegistry(Block, {
-                    BackgroundColor3 = "BackgroundColor";
+                    Text = TabName;
+                    ZIndex = 6;
+                    Parent = TabButton;
                 })
 
                 local Container = Library:Create("Frame", {
                     BackgroundTransparency = 1;
-                    Position = UDim2.new(0, 4, 0, 20);
-                    Size = UDim2.new(1, -4, 1, -20);
-                    ZIndex = 1;
+                    Position = UDim2.new(0, 4, 0, 24);
+                    Size = UDim2.new(1, -4, 1, -24);
                     Visible = false;
+                    ZIndex = 1;
                     Parent = BoxInner;
                 })
 
@@ -7843,90 +7836,58 @@ end
                     Parent = Container;
                 })
 
-                function Tab:Show()
-                    for _, Tab in next, Tabbox.Tabs do
-                        Tab:Hide()
+                TabboxTab.Container = Container
+                setmetatable(TabboxTab, BaseGroupbox)
+
+                function TabboxTab:Select()
+                    for _, OtherTab in next, Tabbox.Tabs do
+                        OtherTab:Deselect()
                     end
 
+                    TabboxTab.Selected = true
+                    TabButton.BackgroundColor3 = Library.MainColor
+                    Library.RegistryMap[TabButton].Properties.BackgroundColor3 = "MainColor"
                     Container.Visible = true
-                    Block.Visible = true
 
-                    Button.BackgroundColor3 = Library.BackgroundColor
-                    Library.RegistryMap[Button].Properties.BackgroundColor3 = "BackgroundColor"
-
-                    Tab:Resize()
+                    Tabbox:Resize()
                 end
 
-                function Tab:Hide()
+                function TabboxTab:Deselect()
+                    TabboxTab.Selected = false
+                    TabButton.BackgroundColor3 = Library.BackgroundColor
+                    Library.RegistryMap[TabButton].Properties.BackgroundColor3 = "BackgroundColor"
                     Container.Visible = false
-                    Block.Visible = false
-
-                    Button.BackgroundColor3 = Library.MainColor
-                    Library.RegistryMap[Button].Properties.BackgroundColor3 = "MainColor"
                 end
 
-                function Tab:Resize()
-                    local TabCount = 0
-
-                    for _, Tab in next, Tabbox.Tabs do
-                        TabCount = TabCount + 1
-                    end
-
-                    for _, Button in next, TabboxButtons:GetChildren() do
-                        if not Button:IsA("UIListLayout") then
-                            Button.Size = UDim2.new(1 / TabCount, 0, 1, 0)
-                        end
-                    end
-
-                    if (not Container.Visible) then
-                        return
-                    end
-
-                    local Size = 0
-
-                    for _, Element in next, Tab.Container:GetChildren() do
-                        if (not Element:IsA("UIListLayout")) and Element.Visible then
-                            Size = Size + Element.Size.Y.Offset
-                        end
-                    end
-
-                    BoxOuter.Size = UDim2.new(1, 0, 0, (20 * DPIScale + Size) + 2 + 2)
-                end
-
-                Button.InputBegan:Connect(function(Input)
-                    if (Input.UserInputType == Enum.UserInputType.MouseButton1 and not Library:MouseIsOverOpenedFrame()) or Input.UserInputType == Enum.UserInputType.Touch then
-                        Tab:Show()
-                        Tab:Resize()
-                    end
+                TabButton.MouseButton1Click:Connect(function()
+                    TabboxTab:Select()
                 end)
 
-                Tab.Container = Container
-                Tabbox.Tabs[Name] = Tab
+                table.insert(Tabbox.Tabs, TabboxTab)
 
-                setmetatable(Tab, BaseGroupbox)
-
-                Tab:AddBlank(3)
-                Tab:Resize()
-
-                -- Show first tab (number is 2 cus of the UIListLayout that also sits in that instance)
-                if #TabboxButtons:GetChildren() == 2 then
-                    Tab:Show()
+                if #Tabbox.Tabs == 1 then
+                    TabboxTab:Select()
                 end
 
-                return Tab
+                return TabboxTab
             end
 
-            Tab.Tabboxes[Info.Name or ""] = Tabbox
+            Tab.Tabboxes[Info.Name] = Tabbox
+            table.insert(Tab.Tabboxes, Tabbox)
 
             return Tabbox
         end
 
-        function Tab:AddLeftTabbox(Name)
-            return Tab:AddTabbox({ Name = Name, Side = 1; })
+        function Tab:AddLeftTabbox(Info)
+            local TabboxInfo = if typeof(Info) == "table" then Info else { Name = Info }
+            TabboxInfo.Side = 1
+            return Tab:AddTabbox(TabboxInfo)
         end
 
-        function Tab:AddRightTabbox(Name)
-            return Tab:AddTabbox({ Name = Name, Side = 2; })
+        function Tab:AddRightTabbox(Info)
+            local TabboxInfo = if typeof(Info) == "table" then Info else { Name = Info }
+            TabboxInfo.Side = 2
+            return Tab:AddTabbox(TabboxInfo)
         end
 
         TabButton.InputBegan:Connect(function(Input)
@@ -7935,1391 +7896,520 @@ end
             end
         end)
 
-        TopBar:GetPropertyChangedSignal("Visible"):Connect(function()
-            Tab:Resize()
-        end)
-
-        -- This was the first tab added, so we show it by default.
-        Library.TotalTabs = Library.TotalTabs + 1
-        if Library.TotalTabs == 1 then
+        if Library.TotalTabs == 0 then
             Tab:ShowTab()
         end
 
+        Library.TotalTabs = Library.TotalTabs + 1
         Window.Tabs[Name] = Tab
+
         return Tab
     end
 
-    local TransparencyCache = {}
-    local Toggled = false
-    local Fading = false
-    
-    function Window:Toggle(Toggling)
-        if typeof(Toggling) == "boolean" and Toggling == Toggled then return end
-        if Fading then return end
-
-        local FadeTime = WindowInfo.MenuFadeTime
-        Fading = true
-        Toggled = (not Toggled)
-
-        Library.Toggled = Toggled
-        if WindowInfo.UnlockMouseWhileOpen then
-            ModalElement.Modal = Library.Toggled
-        end
-
-        if Toggled then
-            -- A bit scuffed, but if we're going from not toggled -> toggled we want to show the frame immediately so that the fade is visible.
-            Outer.Visible = true
-
-            if DrawingLib.drawing_replaced ~= true and IsBadDrawingLib ~= true then
-                IsBadDrawingLib = not (pcall(function()
-                    local Cursor = DrawingLib.new("Triangle")
-                    Cursor.Thickness = 1
-                    Cursor.Filled = true
-                    Cursor.Visible = Library.ShowCustomCursor
-
-                    local CursorOutline = DrawingLib.new("Triangle")
-                    CursorOutline.Thickness = 1
-                    CursorOutline.Filled = false
-                    CursorOutline.Color = Color3.new(0, 0, 0)
-                    CursorOutline.Visible = Library.ShowCustomCursor
-                    
-                    local OldMouseIconState = InputService.MouseIconEnabled
-                    local ShowCursorBinding = Library.ShowCursorBinding
-                    pcall(function() RunService:UnbindFromRenderStep(ShowCursorBinding) end)
-                    RunService:BindToRenderStep(ShowCursorBinding, Enum.RenderPriority.Camera.Value - 1, function()
-                        InputService.MouseIconEnabled = not Library.ShowCustomCursor
-                        local mPos = InputService:GetMouseLocation()
-                        local X, Y = mPos.X, mPos.Y
-                        Cursor.Color = Library.AccentColor
-                        Cursor.PointA = Vector2.new(X, Y)
-                        Cursor.PointB = Vector2.new(X + 16, Y + 6)
-                        Cursor.PointC = Vector2.new(X + 6, Y + 16)
-                        Cursor.Visible = Library.ShowCustomCursor
-                        CursorOutline.PointA = Cursor.PointA
-                        CursorOutline.PointB = Cursor.PointB
-                        CursorOutline.PointC = Cursor.PointC
-                        CursorOutline.Visible = Library.ShowCustomCursor
-
-                        if not Toggled or (not ScreenGui or not ScreenGui.Parent) then
-                            InputService.MouseIconEnabled = OldMouseIconState
-                            if Cursor then Cursor:Destroy() end
-                            if CursorOutline then CursorOutline:Destroy() end
-                            RunService:UnbindFromRenderStep(ShowCursorBinding)
-                        end
-                    end)
-                end))
+    local ToggleGui = function()
+        Outer.Visible = not Outer.Visible
+        if Library.ShowCustomCursor then
+            local Cursor = Library.ScreenGui:FindFirstChild("CustomCursor")
+            if Cursor then
+                Cursor.Visible = Outer.Visible
             end
         end
-
-        for _, Option in Options do
-            task.spawn(function()
-                if Option.Type == "Dropdown" then
-                    Option:CloseDropdown()
-
-                elseif Option.Type == "KeyPicker" then
-                    Option:SetModePickerVisibility(false)
-
-                elseif Option.Type == "ColorPicker" then
-                    Option.ContextMenu:Hide()
-                    Option:Hide()
-                end
-            end)
-        end
-
-        for _, Desc in next, Outer:GetDescendants() do
-            local Properties = {}
-
-            if Desc:IsA("ImageLabel") then
-                table.insert(Properties, "ImageTransparency")
-                table.insert(Properties, "BackgroundTransparency")
-
-            elseif Desc:IsA("TextLabel") or Desc:IsA("TextBox") then
-                table.insert(Properties, "TextTransparency")
-
-            elseif Desc:IsA("Frame") or Desc:IsA("ScrollingFrame") then
-                table.insert(Properties, "BackgroundTransparency")
-                
-            elseif Desc:IsA("UIStroke") then
-                table.insert(Properties, "Transparency")
-            end
-
-            local Cache = TransparencyCache[Desc]
-
-            if (not Cache) then
-                Cache = {}
-                TransparencyCache[Desc] = Cache
-            end
-
-            for _, Prop in next, Properties do
-                if not Cache[Prop] then
-                    Cache[Prop] = Desc[Prop]
-                end
-
-                if Cache[Prop] == 1 then
-                    continue
-                end
-
-                TweenService:Create(Desc, TweenInfo.new(FadeTime, Enum.EasingStyle.Linear), { [Prop] = Toggled and Cache[Prop] or 1 }):Play()
-            end
-        end
-
-        task.wait(FadeTime)
-        Outer.Visible = Toggled
-        Fading = false
     end
 
-    function Library:Toggle(Toggling)
-        return Window:Toggle(Toggling)
-    end
-
-    Library:GiveSignal(InputService.InputBegan:Connect(function(Input, Processed) -- :sob:
+    Library:GiveSignal(InputService.InputBegan:Connect(function(Input)
         if Library.Unloaded then
             return
         end
-        
-        if typeof(Library.ToggleKeybind) == "table" and Library.ToggleKeybind.Type == "KeyPicker" then
-            if Input.UserInputType == Enum.UserInputType.Keyboard and Input.KeyCode.Name == Library.ToggleKeybind.Value then
-                task.spawn(Library.Toggle)
-            end
 
-        elseif Input.KeyCode == Enum.KeyCode.RightControl or (Input.KeyCode == Enum.KeyCode.RightShift and (not Processed)) then
-            task.spawn(Library.Toggle)
+        if Library.ToggleKeybind and not InputService:GetFocusedTextBox() then
+            if Input.KeyCode == Library.ToggleKeybind then
+                ToggleGui()
+            end
         end
     end))
 
-    if Library.IsMobile then
-        local ToggleUIOuter = Library:Create("Frame", {
-            BorderColor3 = Color3.new(0, 0, 0);
-            Position = UDim2.new(0.008, 0, 0.018, 0);
-            Size = UDim2.new(0, 77, 0, 30);
-            ZIndex = 200;
-            Visible = true;
-            Parent = ScreenGui;
-        })
-    
-        local ToggleUIInner = Library:Create("Frame", {
-            BackgroundColor3 = Library.MainColor;
-            BorderColor3 = Library.AccentColor;
-            BorderMode = Enum.BorderMode.Inset;
-            Size = UDim2.new(1, 0, 1, 0);
-            ZIndex = 201;
-            Parent = ToggleUIOuter;
-        })
-    
-        Library:AddToRegistry(ToggleUIInner, {
-            BorderColor3 = "AccentColor";
-        })
-    
-        local ToggleUIInnerFrame = Library:Create("Frame", {
-            BackgroundColor3 = Color3.new(1, 1, 1);
-            BorderSizePixel = 0;
-            Position = UDim2.new(0, 1, 0, 1);
-            Size = UDim2.new(1, -2, 1, -2);
-            ZIndex = 202;
-            Parent = ToggleUIInner;
-        })
-    
-        local ToggleUIGradient = Library:Create("UIGradient", {
-            Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, Library:GetDarkerColor(Library.MainColor)),
-                ColorSequenceKeypoint.new(1, Library.MainColor),
-            });
-            Rotation = -90;
-            Parent = ToggleUIInnerFrame;
-        })
-    
-        Library:AddToRegistry(ToggleUIGradient, {
-            Color = function()
-                return ColorSequence.new({
-                    ColorSequenceKeypoint.new(0, Library:GetDarkerColor(Library.MainColor)),
-                    ColorSequenceKeypoint.new(1, Library.MainColor),
-                })
-            end
-        })
-    
-        local ToggleUIButton = Library:Create("TextButton", {
-            Position = UDim2.new(0, 5, 0, 0);
-            Size = UDim2.new(1, -4, 1, 0);
-            BackgroundTransparency = 1;
-            Font = Library.Font;
-            Text = "Toggle UI";
-            TextColor3 = Library.FontColor;
-            TextSize = 14;
-            TextXAlignment = Enum.TextXAlignment.Left;
-            TextStrokeTransparency = 0;
-            ZIndex = 203;
-            Parent = ToggleUIInnerFrame;
-        })
-    
-        Library:MakeDraggableUsingParent(ToggleUIButton, ToggleUIOuter)
-
-        ToggleUIButton.MouseButton1Down:Connect(function()
-            Library:Toggle()
-        end)
-
-        -- Lock
-        local LockUIOuter = Library:Create("Frame", {
-            BorderColor3 = Color3.new(0, 0, 0);
-            Position = UDim2.new(0.008, 0, 0.075, 0);
-            Size = UDim2.new(0, 77, 0, 30);
-            ZIndex = 200;
-            Visible = true;
-            Parent = ScreenGui;
-        })
-    
-        local LockUIInner = Library:Create("Frame", {
-            BackgroundColor3 = Library.MainColor;
-            BorderColor3 = Library.AccentColor;
-            BorderMode = Enum.BorderMode.Inset;
-            Size = UDim2.new(1, 0, 1, 0);
-            ZIndex = 201;
-            Parent = LockUIOuter;
-        })
-    
-        Library:AddToRegistry(LockUIInner, {
-            BorderColor3 = "AccentColor";
-        })
-    
-        local LockUIInnerFrame = Library:Create("Frame", {
-            BackgroundColor3 = Color3.new(1, 1, 1);
-            BorderSizePixel = 0;
-            Position = UDim2.new(0, 1, 0, 1);
-            Size = UDim2.new(1, -2, 1, -2);
-            ZIndex = 202;
-            Parent = LockUIInner;
-        })
-    
-        local LockUIGradient = Library:Create("UIGradient", {
-            Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, Library:GetDarkerColor(Library.MainColor)),
-                ColorSequenceKeypoint.new(1, Library.MainColor),
-            });
-            Rotation = -90;
-            Parent = LockUIInnerFrame;
-        })
-    
-        Library:AddToRegistry(LockUIGradient, {
-            Color = function()
-                return ColorSequence.new({
-                    ColorSequenceKeypoint.new(0, Library:GetDarkerColor(Library.MainColor)),
-                    ColorSequenceKeypoint.new(1, Library.MainColor),
-                })
-            end
-        })
-    
-        local LockUIButton = Library:Create("TextButton", {
-            Position = UDim2.new(0, 5, 0, 0);
-            Size = UDim2.new(1, -4, 1, 0);
-            BackgroundTransparency = 1;
-            Font = Library.Font;
-            Text = "Lock UI";
-            TextColor3 = Library.FontColor;
-            TextSize = 14;
-            TextXAlignment = Enum.TextXAlignment.Left;
-            TextStrokeTransparency = 0;
-            ZIndex = 203;
-            Parent = LockUIInnerFrame;
-        })
-    
-        Library:MakeDraggableUsingParent(LockUIButton, LockUIOuter)
-        
-        LockUIButton.MouseButton1Down:Connect(function()
-            Library.CantDragForced = not Library.CantDragForced
-            LockUIButton.Text = Library.CantDragForced and "Unlock UI" or "Lock UI"
-        end)
+    if WindowInfo.AutoShow then
+        Outer.Visible = true
     end
 
-    Window:SetBackgroundImage(WindowInfo.BackgroundImage or "")
-    if WindowInfo.AutoShow then task.spawn(Library.Toggle) end
-
-    Window.Holder = Outer
-    Library.Window = Window
-
-    return Window
-end
-
-local function OnPlayerChange()
-    if Library.Unloaded then
-        return
-    end
-
-    local PlayerList, ExcludedPlayerList = GetPlayers(false, true), GetPlayers(true, true)
-    local StringPlayerList, StringExcludedPlayerList = GetPlayers(false, false), GetPlayers(true, false)
-
-    for _, Value in next, Options do
-        if Value.SetValues and Value.Type == "Dropdown" and Value.SpecialType == "Player" then
-            Value:SetValues(
-                if Value.ReturnInstanceInstead then
-                    (if Value.ExcludeLocalPlayer then ExcludedPlayerList else PlayerList)
-                else
-                    (if Value.ExcludeLocalPlayer then StringExcludedPlayerList else StringPlayerList)
-            )
-        end
-    end
-end
-
-local function OnTeamChange()
-    if Library.Unloaded then
-        return
-    end
-    
-    local TeamList = GetTeams(false)
-    local StringTeamList = GetTeams(true)
-
-    for _, Value in next, Options do
-        if Value.SetValues and Value.Type == "Dropdown" and Value.SpecialType == "Team" then
-            Value:SetValues(if Value.ReturnInstanceInstead then TeamList else StringTeamList)
-        end
-    end
-end
-
-Library:GiveSignal(Players.PlayerAdded:Connect(OnPlayerChange))
-Library:GiveSignal(Players.PlayerRemoving:Connect(OnPlayerChange))
-
-Library:GiveSignal(Teams.ChildAdded:Connect(OnTeamChange))
-Library:GiveSignal(Teams.ChildRemoved:Connect(OnTeamChange))
-
---// Rainbow Handler \\--
-local RainbowStep = 0
-local Hue = 0
-
-Library:GiveSignal(RunService.RenderStepped:Connect(function(Delta)
-    if Library.Unloaded then
-        return
-    end
-
-    RainbowStep = RainbowStep + Delta
-    if RainbowStep >= (1 / 60) then
-        RainbowStep = 0
-
-        Hue = Hue + (1 / 400)
-
-        if Hue > 1 then
-            Hue = 0
-        end
-
-        Library.CurrentRainbowHue = Hue
-        Library.CurrentRainbowColor = Color3.fromHSV(Hue, 0.8, 1)
-    end
-end))
-
-----
-getgenv().Linoria = Library
-if getgenv().skip_getgenv_linoria ~= true then getgenv().Library = Library end
-return Library
-
-	return Library
-end)()
-
-local ThemeManager = (function()
-	local Library = Library
-local cloneref = (cloneref or clonereference or function(instance: any)
-    return instance
-end)
-local clonefunction = (clonefunction or copyfunction or function(func) 
-    return func 
-end)
-
-local httprequest = request or http_request or (http and http.request)
-local getassetfunc = getcustomasset
-
-local HttpService: HttpService = cloneref(game:GetService("HttpService"))
-local isfolder, isfile, listfiles = isfolder, isfile, listfiles;
-
-local assert = function(condition, errorMessage) 
-    if (not condition) then
-        error(if errorMessage then errorMessage else "assert failed", 3)
-    end
-end
-
-if typeof(clonefunction) == "function" then
-    -- Fix is_____ functions for shitsploits, those functions should never error, only return a boolean.
-
-    local
-        isfolder_copy,
-        isfile_copy,
-        listfiles_copy = clonefunction(isfolder), clonefunction(isfile), clonefunction(listfiles)
-
-    local isfolder_success, isfolder_error = pcall(function()
-        return isfolder_copy("test" .. tostring(math.random(1000000, 9999999)))
-    end)
-
-    if isfolder_success == false or typeof(isfolder_error) ~= "boolean" then
-        isfolder = function(folder)
-            local success, data = pcall(isfolder_copy, folder)
-            return (if success then data else false)
-        end
-
-        isfile = function(file)
-            local success, data = pcall(isfile_copy, file)
-            return (if success then data else false)
-        end
-
-        listfiles = function(folder)
-            local success, data = pcall(listfiles_copy, folder)
-            return (if success then data else {})
-        end
-    end
-end
-
-local ThemeManager = {} do
-	local ThemeFields = { "FontColor", "MainColor", "AccentColor", "BackgroundColor", "OutlineColor", "VideoLink" }
-	ThemeManager.Folder = "LinoriaLibSettings"
-	-- if not isfolder(ThemeManager.Folder) then makefolder(ThemeManager.Folder) end
-
-	ThemeManager.Library = nil
-	ThemeManager.BuiltInThemes = {
-		['Default']       = { 1, { FontColor = "ffffff", MainColor = "1c1c1c", AccentColor = "0055ff", BackgroundColor = "141414", OutlineColor = "323232" } },
-		['BBot']          = { 2, { FontColor = "ffffff", MainColor = "1e1e1e", AccentColor = "7e48a3", BackgroundColor = "232323", OutlineColor = "141414" } },
-		['Fatality']      = { 3, { FontColor = "ffffff", MainColor = "1e1842", AccentColor = "c50754", BackgroundColor = "191335", OutlineColor = "3c355d" } },
-		['Jester']        = { 4, { FontColor = "ffffff", MainColor = "242424", AccentColor = "db4467", BackgroundColor = "1c1c1c", OutlineColor = "373737" } },
-		['Mint']          = { 5, { FontColor = "ffffff", MainColor = "242424", AccentColor = "3db488", BackgroundColor = "1c1c1c", OutlineColor = "373737" } },
-		['Tokyo Night']   = { 6, { FontColor = "ffffff", MainColor = "191925", AccentColor = "6759b3", BackgroundColor = "16161f", OutlineColor = "323232" } },
-		['Ubuntu']        = { 7, { FontColor = "ffffff", MainColor = "3e3e3e", AccentColor = "e2581e", BackgroundColor = "323232", OutlineColor = "191919" } },
-		['Quartz']        = { 8, { FontColor = "ffffff", MainColor = "232330", AccentColor = "426e87", BackgroundColor = "1d1b26", OutlineColor = "27232f" } },
-	}
-
-	function ApplyBackgroundVideo(videoLink)
-		if
-			typeof(videoLink) ~= "string" or
-			not (getassetfunc and writefile and readfile and isfile) or
-			not (ThemeManager.Library and ThemeManager.Library.InnerVideoBackground)
-		then return; end;
-
-		--// Variables \\--
-		local videoInstance = ThemeManager.Library.InnerVideoBackground;
-		local extension = videoLink:match(".*/(.-)?") or videoLink:match(".*/(.-)$"); extension = tostring(extension);
-		local filename = string.sub(extension, 0, -6);
-		local _, domain = videoLink:match("^(https?://)([^/]+)"); domain = tostring(domain); -- _ is protocol
-
-		--// Check URL \\--
-		if videoLink == "" then
-			videoInstance:Pause();
-			videoInstance.Video = "";
-			videoInstance.Visible = false;
-			return
-		end
-		if #extension > 5 and string.sub(extension, -5) ~= ".webm" then return; end;
-
-		--// Fetch Video Data \\--
-		local videoFile = ThemeManager.Folder .. "/themes/" .. string.gsub(domain .. filename, 0, 249) .. ".webm";
-		if not isfile(videoFile) then
-			local success, requestRes = pcall(httprequest, { Url = videoLink, Method = 'GET' })
-			if not (success and typeof(requestRes) == "table" and typeof(requestRes.Body) == "string") then return; end;
-
-			writefile(videoFile, requestRes.Body)
-		end
-
-		--// Play Video \\--
-		videoInstance.Video = getassetfunc(videoFile);
-		videoInstance.Visible = true;
-		videoInstance:Play();
-	end
-
-	function ThemeManager:SetLibrary(library)
-		self.Library = library
-	end
-
-	--// Folders \\--
-	function ThemeManager:GetPaths()
-	    local paths = {}
-
-		local parts = self.Folder:split('/')
-		for idx = 1, #parts do
-			paths[#paths + 1] = table.concat(parts, '/', 1, idx)
-		end
-
-		paths[#paths + 1] = self.Folder .. '/themes'
-		
-		return paths
-	end
-
-	function ThemeManager:BuildFolderTree()
-		local paths = self:GetPaths()
-
-		for i = 1, #paths do
-			local str = paths[i]
-			if isfolder(str) then continue end
-			makefolder(str)
-		end
-	end
-
-	function ThemeManager:CheckFolderTree()
-		if isfolder(self.Folder) then return end
-		self:BuildFolderTree()
-
-		task.wait(0.1)
-	end
-
-	function ThemeManager:SetFolder(folder)
-		self.Folder = folder;
-		self:BuildFolderTree()
-	end
-	
-	--// Apply, Update theme \\--
-	function ThemeManager:ApplyTheme(theme)
-		local customThemeData = self:GetCustomTheme(theme)
-		local data = customThemeData or self.BuiltInThemes[theme]
-
-		if not data then return end
-
-		-- custom themes are just regular dictionaries instead of an array with { index, dictionary }
-		if self.Library.InnerVideoBackground ~= nil then
-			self.Library.InnerVideoBackground.Visible = false
-		end
-		
-		local scheme = data[2]
-		for idx, col in next, customThemeData or scheme do
-			if idx == "VideoLink" then
-				self.Library[idx] = col
-				
-				if self.Library.Options[idx] then
-					self.Library.Options[idx]:SetValue(col)
-				end
-				
-				ApplyBackgroundVideo(col)
-			else
-				self.Library[idx] = Color3.fromHex(col)
-				
-				if self.Library.Options[idx] then
-					self.Library.Options[idx]:SetValueRGB(Color3.fromHex(col))
-				end
-			end
-		end
-
-		self:ThemeUpdate()
-	end
-
-	function ThemeManager:ThemeUpdate()
-		-- This allows us to force apply themes without loading the themes tab :)
-		if self.Library.InnerVideoBackground ~= nil then
-			self.Library.InnerVideoBackground.Visible = false
-		end
-
-		for i, field in next, ThemeFields do
-			if self.Library.Options and self.Library.Options[field] then
-				self.Library[field] = self.Library.Options[field].Value
-
-				if field == "VideoLink" then
-					ApplyBackgroundVideo(self.Library.Options[field].Value)
-				end
-			end
-		end
-
-		self.Library.AccentColorDark = self.Library:GetDarkerColor(self.Library.AccentColor);
-		self.Library:UpdateColorsUsingRegistry()
-	end
-
-	--// Get, Load, Save, Delete, Refresh \\--
-	function ThemeManager:GetCustomTheme(file)
-		local path = self.Folder .. '/themes/' .. file .. '.json'
-		if not isfile(path) then
-			return nil
-		end
-
-		local data = readfile(path)
-		local success, decoded = pcall(HttpService.JSONDecode, HttpService, data)
-		
-		if not success then
-			return nil
-		end
-
-		return decoded
-	end
-
-	function ThemeManager:LoadDefault()
-		local theme = 'Default'
-		local content = isfile(self.Folder .. '/themes/default.txt') and readfile(self.Folder .. '/themes/default.txt')
-
-		local isDefault = true
-		if content then
-			if self.BuiltInThemes[content] then
-				theme = content
-			elseif self:GetCustomTheme(content) then
-				theme = content
-				isDefault = false;
-			end
-		elseif self.BuiltInThemes[self.DefaultTheme] then
-			theme = self.DefaultTheme
-		end
-
-		if isDefault then
-			self.Library.Options.ThemeManager_ThemeList:SetValue(theme)
-		else
-			self:ApplyTheme(theme)
-		end
-	end
-
-	function ThemeManager:SaveDefault(theme)
-		writefile(self.Folder .. '/themes/default.txt', theme)
-	end
-
-	function ThemeManager:SaveCustomTheme(file)
-		if file:gsub(' ', '') == '' then
-			self.Library:Notify('Invalid file name for theme (empty)', 3)
-			return
-		end
-
-		local theme = {}
-		for _, field in next, ThemeFields do
-			if field == "VideoLink" then
-				theme[field] = self.Library.Options[field].Value
-			else
-				theme[field] = self.Library.Options[field].Value:ToHex()
-			end
-		end
-
-		writefile(self.Folder .. '/themes/' .. file .. '.json', HttpService:JSONEncode(theme))
-	end
-
-	function ThemeManager:Delete(name)
-		if (not name) then
-			return false, 'no config file is selected'
-		end
-
-		local file = self.Folder .. '/themes/' .. name .. '.json'
-		if not isfile(file) then return false, 'invalid file' end
-
-		local success = pcall(delfile, file)
-		if not success then return false, 'delete file error' end
-		
-		return true
-	end
-	
-	function ThemeManager:ReloadCustomThemes()
-		local list = listfiles(self.Folder .. '/themes')
-
-		local out = {}
-		for i = 1, #list do
-			local file = list[i]
-			if file:sub(-5) == '.json' then
-				-- i hate this but it has to be done ...
-
-				local pos = file:find('.json', 1, true)
-				local start = pos
-
-				local char = file:sub(pos, pos)
-				while char ~= '/' and char ~= '\\' and char ~= '' do
-					pos = pos - 1
-					char = file:sub(pos, pos)
-				end
-
-				if char == '/' or char == '\\' then
-					table.insert(out, file:sub(pos + 1, start - 1))
-				end
-			end
-		end
-
-		return out
-	end
-
-	--// GUI \\--
-	function groupbox:AddDropdown("ThemeManager_FontList", {
-				Text = "UI Font",
-				Default = tostring(Library.FontConfig and Library.FontConfig.DefaultFont and Library.FontConfig.DefaultFont.Name or "RobotoMono"),
-				Values = { "RobotoMono", "GothamBold", "Gotham", "Code", "BuilderSans", "SourceSans", "Arial" },
-				Callback = function(Value)
-					local ok, enumFont = pcall(function() return Enum.Font[Value] end)
-					if ok and enumFont and Library.SetFont then
-						Library:SetFont(enumFont, true)
-					end
-				end
-			})
-
-			groupbox:AddSlider("ThemeManager_FontScale", {
-				Text = "Font Scale",
-				Default = Library.FontConfig and Library.FontConfig.FontScale or 1,
-				Min = 0.75,
-				Max = 1.5,
-				Rounding = 2,
-				Callback = function(Value)
-					if Library.SetFontScale then
-						Library:SetFontScale(Value, true)
-					end
-				end
-			})
-
-			ThemeManager:CreateThemeManager(groupbox)
-		groupbox:AddLabel('Background color'):AddColorPicker('BackgroundColor', { Default = self.Library.BackgroundColor });
-		groupbox:AddLabel('Main color')	:AddColorPicker('MainColor', { Default = self.Library.MainColor });
-		groupbox:AddLabel('Accent color'):AddColorPicker('AccentColor', { Default = self.Library.AccentColor });
-		groupbox:AddLabel('Outline color'):AddColorPicker('OutlineColor', { Default = self.Library.OutlineColor });
-		groupbox:AddLabel('Font color')	:AddColorPicker('FontColor', { Default = self.Library.FontColor });
-		groupbox:AddInput('VideoLink', { Text = '.webm Video Background (Link)', Default = self.Library.VideoLink });
-		
-		local ThemesArray = {}
-		for Name, Theme in next, self.BuiltInThemes do
-			table.insert(ThemesArray, Name)
-		end
-
-		table.sort(ThemesArray, function(a, b) return self.BuiltInThemes[a][1] < self.BuiltInThemes[b][1] end)
-
-		groupbox:AddDivider()
-
-		groupbox:AddDropdown('ThemeManager_ThemeList', { Text = 'Theme list', Values = ThemesArray, Default = 1 })
-		groupbox:AddButton('Set as default', function()
-			self:SaveDefault(self.Library.Options.ThemeManager_ThemeList.Value)
-			self.Library:Notify(string.format('Set default theme to %q', self.Library.Options.ThemeManager_ThemeList.Value))
-		end)
-
-		self.Library.Options.ThemeManager_ThemeList:OnChanged(function()
-			self:ApplyTheme(self.Library.Options.ThemeManager_ThemeList.Value)
-		end)
-
-		groupbox:AddDivider()
-
-		groupbox:AddInput('ThemeManager_CustomThemeName', { Text = 'Custom theme name' })
-		groupbox:AddButton('Create theme', function() 
-			local name = self.Library.Options.ThemeManager_CustomThemeName.Value
-			if name:gsub(" ", "") == "" then
-                self.Library:Notify("Invalid theme name (empty)", 2)
+    -- Custom Cursor --
+    do
+        local Cursor = Library:Create("ImageLabel", {
+            Name = "CustomCursor",
+            Size = UDim2.fromOffset(17, 17),
+            BackgroundTransparency = 1,
+            Image = CustomImageManager.GetAsset("Cursor"),
+            ZIndex = 999999,
+            Visible = false,
+            Parent = ScreenGui,
+        })
+
+        Library:GiveSignal(RunService.RenderStepped:Connect(function()
+            if Library.Unloaded then
                 return
             end
 
-            self:SaveCustomTheme(name)
+            if Library.ShowCustomCursor and Outer.Visible and not Library.IsMobile then
+                Cursor.Visible = true
+                Cursor.Position = UDim2.fromOffset(Mouse.X, Mouse.Y)
+            else
+                Cursor.Visible = false
+            end
+        end))
+    end
 
-            self.Library:Notify(string.format("Created theme %q", name))
-			self.Library.Options.ThemeManager_CustomThemeList:SetValues(self:ReloadCustomThemes())
-			self.Library.Options.ThemeManager_CustomThemeList:SetValue(nil)
-		end)
-
-		groupbox:AddDivider()
-
-		groupbox:AddDropdown('ThemeManager_CustomThemeList', { Text = 'Custom themes', Values = self:ReloadCustomThemes(), AllowNull = true, Default = 1 })
-		groupbox:AddButton('Load theme', function()
-			local name = self.Library.Options.ThemeManager_CustomThemeList.Value
-
-			self:ApplyTheme(name)
-			self.Library:Notify(string.format('Loaded theme %q', name))
-		end)
-		groupbox:AddButton('Overwrite theme', function()
-			local name = self.Library.Options.ThemeManager_CustomThemeList.Value
-
-			self:SaveCustomTheme(name)
-			self.Library:Notify(string.format('Overwrote config %q', name))
-		end)
-		groupbox:AddButton('Delete theme', function()
-			local name = self.Library.Options.ThemeManager_CustomThemeList.Value
-
-			local success, err = self:Delete(name)
-			if not success then
-				self.Library:Notify('Failed to delete theme: ' .. err)
-				return
-			end
-
-			self.Library:Notify(string.format('Deleted theme %q', name))
-			self.Library.Options.ThemeManager_CustomThemeList:SetValues(self:ReloadCustomThemes())
-			self.Library.Options.ThemeManager_CustomThemeList:SetValue(nil)
-		end)
-		groupbox:AddButton('Refresh list', function()
-			self.Library.Options.ThemeManager_CustomThemeList:SetValues(self:ReloadCustomThemes())
-			self.Library.Options.ThemeManager_CustomThemeList:SetValue(nil)
-		end)
-		groupbox:AddButton('Set as default', function()
-			if self.Library.Options.ThemeManager_CustomThemeList.Value ~= nil and self.Library.Options.ThemeManager_CustomThemeList.Value ~= '' then
-				self:SaveDefault(self.Library.Options.ThemeManager_CustomThemeList.Value)
-				self.Library:Notify(string.format('Set default theme to %q', self.Library.Options.ThemeManager_CustomThemeList.Value))
-			end
-		end)
-		groupbox:AddButton('Reset default', function()
-			local success = pcall(delfile, self.Folder .. '/themes/default.txt')
-			if not success then 
-				self.Library:Notify('Failed to reset default: delete file error')
-				return
-			end
-				
-			self.Library:Notify('Set default theme to nothing')
-			self.Library.Options.ThemeManager_CustomThemeList:SetValues(self:ReloadCustomThemes())
-			self.Library.Options.ThemeManager_CustomThemeList:SetValue(nil)
-		end)
-
-		self:LoadDefault()
-
-		local function UpdateTheme() self:ThemeUpdate() end
-		self.Library.Options.BackgroundColor:OnChanged(UpdateTheme)
-		self.Library.Options.MainColor:OnChanged(UpdateTheme)
-		self.Library.Options.AccentColor:OnChanged(UpdateTheme)
-		self.Library.Options.OutlineColor:OnChanged(UpdateTheme)
-		self.Library.Options.FontColor:OnChanged(UpdateTheme)
-	end
-
-	function ThemeManager:CreateGroupBox(tab)
-		assert(self.Library, 'ThemeManager:CreateGroupBox -> Must set ThemeManager.Library first!')
-		return tab:AddLeftGroupbox('Themes')
-	end
-
-	function ThemeManager:ApplyToTab(tab)
-		assert(self.Library, 'ThemeManager:ApplyToTab -> Must set ThemeManager.Library first!')
-		local groupbox = self:CreateGroupBox(tab)
-		self:CreateThemeManager(groupbox)
-	end
-
-	function ThemeManager:ApplyToGroupbox(groupbox)
-		assert(self.Library, 'ThemeManager:ApplyToGroupbox -> Must set ThemeManager.Library first!')
-		self:CreateThemeManager(groupbox)
-	end
-
-	ThemeManager:BuildFolderTree()
+    Library.Window = Window
+    return Window
 end
 
-getgenv().LinoriaThemeManager = ThemeManager
-return ThemeManager
-	return ThemeManager
-end)()
+--// ThemeManager \\--
+local ThemeManager = {}
+do
+    ThemeManager.Folder = "LinoriaLib/themes"
+    ThemeManager.Library = Library
 
-local SaveManager = (function()
-	local Library = Library
-local cloneref = (cloneref or clonereference or function(instance: any)
-    return instance
-end)
-local clonefunction = (clonefunction or copyfunction or function(func) 
-    return func 
-end)
+    ThemeManager.BuiltInThemes = {
+        ["Default"] = { 1, { FontColor = "ffffff", MainColor = "1c1c1c", BackgroundColor = "141414", AccentColor = "0055ff", OutlineColor = "323232" } },
+        ["BBot"] = { 2, { FontColor = "ffffff", MainColor = "1e1e1e", BackgroundColor = "141414", AccentColor = "7e3ff2", OutlineColor = "323232" } },
+        ["Fatality"] = { 3, { FontColor = "ffffff", MainColor = "1e1842", BackgroundColor = "14102b", AccentColor = "ff0f7b", OutlineColor = "2c245c" } },
+        ["Jester"] = { 4, { FontColor = "ffffff", MainColor = "241e1e", BackgroundColor = "141010", AccentColor = "db4437", OutlineColor = "382e2e" } },
+        ["Mint"] = { 5, { FontColor = "ffffff", MainColor = "192420", BackgroundColor = "101715", AccentColor = "2ecc71", OutlineColor = "263832" } },
+        ["Tokyo Night"] = { 6, { FontColor = "a9b1d6", MainColor = "1a1b26", BackgroundColor = "16161e", AccentColor = "7aa2f7", OutlineColor = "292e42" } },
+        ["Ubuntu"] = { 7, { FontColor = "ffffff", MainColor = "2c1e24", BackgroundColor = "1c1216", AccentColor = "e95420", OutlineColor = "422c35" } },
+        ["Quartz"] = { 8, { FontColor = "e6eef8", MainColor = "18222f", BackgroundColor = "101720", AccentColor = "38bdf8", OutlineColor = "27374d" } },
+    }
 
-local HttpService: HttpService = cloneref(game:GetService("HttpService"))
-local isfolder, isfile, listfiles = isfolder, isfile, listfiles;
+    function ThemeManager:ApplyTheme(ThemeName)
+        local ThemeData = ThemeManager.BuiltInThemes[ThemeName]
+        if not ThemeData then
+            ThemeData = ThemeManager:GetCustomTheme(ThemeName)
+        end
+        if not ThemeData then return end
 
-local assert = function(condition, errorMessage) 
-    if (not condition) then
-        error(if errorMessage then errorMessage else "assert failed", 3)
+        local Custom = ThemeData[2]
+        for Idx, ColorHex in next, Custom do
+            if Idx == "VideoLink" then
+                Library.VideoLink = ColorHex
+            elseif Idx == "BackgroundImage" then
+                if Library.Window and Library.Window.SetBackgroundImage then
+                    Library.Window:SetBackgroundImage(ColorHex)
+                end
+            else
+                Library[Idx] = Color3.fromHex(ColorHex)
+                if Options[Idx] then
+                    Options[Idx]:SetValueRGB(Color3.fromHex(ColorHex))
+                end
+            end
+        end
+
+        Library.AccentColorDark = Library:GetDarkerColor(Library.AccentColor)
+        Library:UpdateColorsUsingRegistry()
+    end
+
+    function ThemeManager:GetCustomTheme(FileName)
+        if not isfile or not readfile then return nil end
+        local Path = ThemeManager.Folder .. "/" .. FileName .. ".json"
+        if not isfile(Path) then return nil end
+
+        local ok, decoded = pcall(function()
+            return game:GetService("HttpService"):JSONDecode(readfile(Path))
+        end)
+        if ok and typeof(decoded) == "table" then
+            return { 99, decoded }
+        end
+        return nil
+    end
+
+    function ThemeManager:SaveCustomTheme(FileName)
+        if not writefile or not isfolder or not makefolder then return false, "File API unavailable" end
+        if not isfolder(ThemeManager.Folder) then
+            makefolder(ThemeManager.Folder)
+        end
+
+        local ThemeTable = {}
+        for _, Idx in ipairs({ "FontColor", "MainColor", "BackgroundColor", "AccentColor", "OutlineColor" }) do
+            ThemeTable[Idx] = Library[Idx]:ToHex()
+        end
+        ThemeTable.VideoLink = Library.VideoLink or ""
+
+        local ok, encoded = pcall(function()
+            return game:GetService("HttpService"):JSONEncode(ThemeTable)
+        end)
+        if not ok then return false, encoded end
+
+        writefile(ThemeManager.Folder .. "/" .. FileName .. ".json", encoded)
+        return true
+    end
+
+    function ThemeManager:ReloadCustomThemes()
+        if not isfolder or not listfiles then return {} end
+        if not isfolder(ThemeManager.Folder) then
+            makefolder(ThemeManager.Folder)
+            return {}
+        end
+
+        local List = {}
+        for _, File in ipairs(listfiles(ThemeManager.Folder)) do
+            local Name = File:match("([^/\\]+)%.json$")
+            if Name then
+                table.insert(List, Name)
+            end
+        end
+        return List
+    end
+
+    function ThemeManager:SetLibrary(Lib)
+        self.Library = Lib
+        Lib.ThemeManager = self
+    end
+
+    function ThemeManager:SetFolder(Folder)
+        self.Folder = Folder
+        if isfolder and makefolder and not isfolder(Folder) then
+            makefolder(Folder)
+        end
+    end
+
+    function ThemeManager:ApplyToTab(Tab)
+        assert(Tab, "ThemeManager:ApplyToTab requires a valid Tab")
+
+        local Groupbox = Tab:AddLeftGroupbox("Themes")
+
+        local ThemeNames = {}
+        for Name, Data in pairs(ThemeManager.BuiltInThemes) do
+            table.insert(ThemeNames, { Name = Name, Order = Data[1] })
+        end
+        table.sort(ThemeNames, function(a, b) return a.Order < b.Order end)
+
+        local SortedNames = {}
+        for _, item in ipairs(ThemeNames) do
+            table.insert(SortedNames, item.Name)
+        end
+
+        Groupbox:AddDropdown("ThemeManager_ThemeList", {
+            Text = "Theme",
+            Default = "Default",
+            Values = SortedNames,
+            Callback = function(Value)
+                ThemeManager:ApplyTheme(Value)
+            end
+        })
+
+        for _, Idx in ipairs({ "FontColor", "MainColor", "BackgroundColor", "AccentColor", "OutlineColor" }) do
+            Groupbox:AddLabel(Idx):AddColorPicker("ThemeManager_" .. Idx, {
+                Default = Library[Idx],
+                Title = Idx,
+                Callback = function(Color)
+                    Library[Idx] = Color
+                    if Idx == "AccentColor" then
+                        Library.AccentColorDark = Library:GetDarkerColor(Color)
+                    end
+                    Library:UpdateColorsUsingRegistry()
+                end
+            })
+        end
+
+        Groupbox:AddInput("ThemeManager_CustomThemeName", {
+            Text = "Custom theme name",
+            PlaceholderText = "Enter theme name",
+        })
+
+        Groupbox:AddButton("Save custom theme", function()
+            local Name = Options.ThemeManager_CustomThemeName and Options.ThemeManager_CustomThemeName.Value
+            if not Name or Trim(Name) == "" then
+                Library:Notify("Please enter a custom theme name.", 3)
+                return
+            end
+            local ok, err = ThemeManager:SaveCustomTheme(Trim(Name))
+            if ok then
+                Library:Notify("Saved custom theme: " .. Trim(Name), 3)
+                if Options.ThemeManager_CustomThemeList then
+                    Options.ThemeManager_CustomThemeList:SetValues(ThemeManager:ReloadCustomThemes())
+                end
+            else
+                Library:Notify("Failed to save theme: " .. tostring(err), 4)
+            end
+        end)
+
+        local CustomGroup = Tab:AddRightGroupbox("Custom Themes")
+        CustomGroup:AddDropdown("ThemeManager_CustomThemeList", {
+            Text = "Custom themes",
+            AllowNull = true,
+            Values = ThemeManager:ReloadCustomThemes(),
+        })
+
+        CustomGroup:AddButton("Load custom theme", function()
+            local Selected = Options.ThemeManager_CustomThemeList and Options.ThemeManager_CustomThemeList.Value
+            if not Selected then
+                Library:Notify("No custom theme selected.", 3)
+                return
+            end
+            ThemeManager:ApplyTheme(Selected)
+            Library:Notify("Applied custom theme: " .. tostring(Selected), 3)
+        end)
+
+        CustomGroup:AddButton("Refresh list", function()
+            if Options.ThemeManager_CustomThemeList then
+                Options.ThemeManager_CustomThemeList:SetValues(ThemeManager:ReloadCustomThemes())
+                Library:Notify("Refreshed custom themes.", 2)
+            end
+        end)
+
+        local FontGroup = Tab:AddRightGroupbox("Font & Typography")
+        local FontChoices = {
+            "Code",
+            "RobotoMono",
+            "GothamBold",
+            "Gotham",
+            "SourceSans",
+            "Arcade",
+            "FredokaOne",
+        }
+        FontGroup:AddDropdown("ThemeManager_FontSelect", {
+            Text = "Font family",
+            Default = "RobotoMono",
+            Values = FontChoices,
+            Callback = function(FontName)
+                local EnumFont = Enum.Font[FontName]
+                if EnumFont then
+                    Library:SetFont(EnumFont, true)
+                end
+            end
+        })
+
+        FontGroup:AddSlider("ThemeManager_FontScale", {
+            Text = "Font scale",
+            Default = 1.0,
+            Min = 0.75,
+            Max = 1.5,
+            Rounding = 2,
+            Callback = function(Scale)
+                Library:SetFontScale(Scale, true)
+            end
+        })
     end
 end
 
-if typeof(clonefunction) == "function" then
-    -- Fix is_____ functions for shitsploits, those functions should never error, only return a boolean.
-
-    local
-        isfolder_copy,
-        isfile_copy,
-        listfiles_copy = clonefunction(isfolder), clonefunction(isfile), clonefunction(listfiles)
-
-    local isfolder_success, isfolder_error = pcall(function()
-        return isfolder_copy("test" .. tostring(math.random(1000000, 9999999)))
-    end)
-
-    if isfolder_success == false or typeof(isfolder_error) ~= "boolean" then
-        isfolder = function(folder)
-            local success, data = pcall(isfolder_copy, folder)
-            return (if success then data else false)
-        end
-
-        isfile = function(file)
-            local success, data = pcall(isfile_copy, file)
-            return (if success then data else false)
-        end
-
-        listfiles = function(folder)
-            local success, data = pcall(listfiles_copy, folder)
-            return (if success then data else {})
-        end
-    end
-end
-
-local SaveManager = {} do
-    SaveManager.Folder = "LinoriaLibSettings"
-    SaveManager.SubFolder = ""
+--// SaveManager \\--
+local SaveManager = {}
+do
+    SaveManager.Folder = "LinoriaLib/settings"
     SaveManager.Ignore = {}
-    SaveManager.Library = nil
-    SaveManager.UseLoadingOrder = false
-    SaveManager.LoadingOrder = {}
     SaveManager.Parser = {
         Toggle = {
-            Save = function(idx, object)
-                return { type = 'Toggle', idx = idx, value = object.Value }
+            Save = function(Idx, Object)
+                return { type = "Toggle", idx = Idx, value = Object.Value }
             end,
-            Load = function(idx, data)
-                local object = SaveManager.Library.Toggles[idx]
-                if object and object.Value ~= data.value then
-                    object:SetValue(data.value)
+            Load = function(Idx, Data, Object)
+                if Object and Object.SetValue then
+                    Object:SetValue(Data.value)
                 end
             end,
         },
         Slider = {
-            Save = function(idx, object)
-                return { type = 'Slider', idx = idx, value = tostring(object.Value) }
+            Save = function(Idx, Object)
+                return { type = "Slider", idx = Idx, value = tostring(Object.Value) }
             end,
-            Load = function(idx, data)
-                local object = SaveManager.Library.Options[idx]
-                if object and object.Value ~= data.value then
-                    object:SetValue(data.value)
+            Load = function(Idx, Data, Object)
+                if Object and Object.SetValue then
+                    Object:SetValue(tonumber(Data.value) or Data.value)
                 end
             end,
         },
         Dropdown = {
-            Save = function(idx, object)
-                return { type = 'Dropdown', idx = idx, value = object.Value, multi = object.Multi }
+            Save = function(Idx, Object)
+                return { type = "Dropdown", idx = Idx, value = Object.Value, multi = Object.Multi }
             end,
-            Load = function(idx, data)
-                local object = SaveManager.Library.Options[idx]
-                if object and object.Value ~= data.value then
-                    object:SetValue(data.value)
-                end
-            end,
-        },
-        ColorPicker = {
-            Save = function(idx, object)
-                return { type = 'ColorPicker', idx = idx, value = object.Value:ToHex(), transparency = object.Transparency }
-            end,
-            Load = function(idx, data)
-                if SaveManager.Library.Options[idx] then
-                    SaveManager.Library.Options[idx]:SetValueRGB(Color3.fromHex(data.value), data.transparency)
-                end
-            end,
-        },
-        KeyPicker = {
-            Save = function(idx, object)
-                return { type = 'KeyPicker', idx = idx, mode = object.Mode, key = object.Value, modifiers = object.Modifiers }
-            end,
-            Load = function(idx, data)
-                if SaveManager.Library.Options[idx] then
-                    SaveManager.Library.Options[idx]:SetValue({ data.key, data.mode, data.modifiers })
+            Load = function(Idx, Data, Object)
+                if Object and Object.SetValue then
+                    Object:SetValue(Data.value)
                 end
             end,
         },
         Input = {
-            Save = function(idx, object)
-                return { type = 'Input', idx = idx, text = object.Value }
+            Save = function(Idx, Object)
+                return { type = "Input", idx = Idx, text = Object.Value }
             end,
-            Load = function(idx, data)
-                local object = SaveManager.Library.Options[idx]
-                if object and object.Value ~= data.text and type(data.text) == 'string' then
-                    SaveManager.Library.Options[idx]:SetValue(data.text)
+            Load = function(Idx, Data, Object)
+                if Object and Object.SetValue then
+                    Object:SetValue(Data.text)
+                end
+            end,
+        },
+        KeyPicker = {
+            Save = function(Idx, Object)
+                return { type = "KeyPicker", idx = Idx, mode = Object.Mode, key = Object.Value, modifiers = Object.Modifiers }
+            end,
+            Load = function(Idx, Data, Object)
+                if Object and Object.SetValue then
+                    Object:SetValue({ Data.key, Data.mode, Data.modifiers })
+                end
+            end,
+        },
+        ColorPicker = {
+            Save = function(Idx, Object)
+                return { type = "ColorPicker", idx = Idx, color = Object.Value:ToHex(), transparency = Object.Transparency }
+            end,
+            Load = function(Idx, Data, Object)
+                if Object and Object.SetValueRGB and Data.color then
+                    Object:SetValueRGB(Color3.fromHex(Data.color), Data.transparency)
                 end
             end,
         },
     }
 
-    function SaveManager:SetLibrary(library)
-        self.Library = library
+    function SaveManager:SetLibrary(Lib)
+        self.Library = Lib
+        Lib.SaveManager = self
     end
 
-    function SaveManager:SetLoadingOrder(enabled, order)
-        self.UseLoadingOrder = enabled
-
-        if typeof(order) == "table" then
-            self.LoadingOrder = order
+    function SaveManager:SetFolder(Folder)
+        self.Folder = Folder
+        if isfolder and makefolder and not isfolder(Folder) then
+            makefolder(Folder)
         end
     end
 
-    function SaveManager:IgnoreThemeSettings()
-        self:SetIgnoreIndexes({
-            "BackgroundColor", "MainColor", "AccentColor", "OutlineColor", "FontColor", -- themes
-            "ThemeManager_ThemeList", 'ThemeManager_CustomThemeList', 'ThemeManager_CustomThemeName', -- themes
-            "VideoLink",
-        })
+    function SaveManager:IgnoreIndexes(List)
+        for _, Idx in ipairs(List) do
+            self.Ignore[Idx] = true
+        end
     end
 
-    --// Folders \\--
-    function SaveManager:CheckSubFolder(createFolder)
-        if typeof(self.SubFolder) ~= "string" or self.SubFolder == "" then return false end
+    function SaveManager:Save(ConfigName)
+        if not writefile or not isfolder or not makefolder then return false, "File API unavailable" end
+        ConfigName = ConfigName or "default"
+        if Trim(ConfigName) == "" then return false, "Invalid config name" end
 
-        if createFolder == true then
-            if not isfolder(self.Folder .. "/settings/" .. self.SubFolder) then
-                makefolder(self.Folder .. "/settings/" .. self.SubFolder)
+        local SubFolder = self.Folder .. "/configs"
+        if not isfolder(self.Folder) then makefolder(self.Folder) end
+        if not isfolder(SubFolder) then makefolder(SubFolder) end
+
+        local Data = { objects = {} }
+
+        for Idx, Toggle in pairs(Toggles) do
+            if not self.Ignore[Idx] and self.Parser.Toggle then
+                table.insert(Data.objects, self.Parser.Toggle.Save(Idx, Toggle))
             end
         end
 
-        return true
-    end
-
-    function SaveManager:GetPaths()
-        local paths = {}
-
-        local parts = self.Folder:split('/')
-        for idx = 1, #parts do
-            local path = table.concat(parts, '/', 1, idx)
-            if not table.find(paths, path) then paths[#paths + 1] = path end
-        end
-
-        paths[#paths + 1] = self.Folder .. '/themes'
-        paths[#paths + 1] = self.Folder .. '/settings'
-
-        if self:CheckSubFolder(false) then
-            local subFolder = self.Folder .. "/settings/" .. self.SubFolder
-            parts = subFolder:split('/')
-
-            for idx = 1, #parts do
-                local path = table.concat(parts, '/', 1, idx)
-                if not table.find(paths, path) then paths[#paths + 1] = path end
+        for Idx, Option in pairs(Options) do
+            if not self.Ignore[Idx] and Option.Type and self.Parser[Option.Type] then
+                table.insert(Data.objects, self.Parser[Option.Type].Save(Idx, Option))
             end
         end
 
-        return paths
-    end
+        local ok, encoded = pcall(function()
+            return game:GetService("HttpService"):JSONEncode(Data)
+        end)
+        if not ok then return false, encoded end
 
-    function SaveManager:BuildFolderTree()
-        local paths = self:GetPaths()
-
-        for i = 1, #paths do
-            local str = paths[i]
-            if isfolder(str) then continue end
-
-            makefolder(str)
-        end
-    end
-
-    function SaveManager:CheckFolderTree()
-        if isfolder(self.Folder) then return end
-        SaveManager:BuildFolderTree()
-
-        task.wait(0.1)
-    end
-
-    function SaveManager:SetIgnoreIndexes(list)
-        for _, key in next, list do
-            self.Ignore[key] = true
-        end
-    end
-
-    function SaveManager:SetFolder(folder)
-        self.Folder = folder;
-        self:BuildFolderTree()
-    end
-
-    function SaveManager:SetSubFolder(folder)
-        self.SubFolder = folder;
-        self:BuildFolderTree()
-    end
-
-    --// Save, Load, Delete, Refresh \\--
-    function SaveManager:Save(name)
-        if (not name) then
-            return false, 'no config file is selected'
-        end
-        SaveManager:CheckFolderTree()
-
-        local fullPath = self.Folder .. '/settings/' .. name .. '.json'
-        if SaveManager:CheckSubFolder(true) then
-            fullPath = self.Folder .. "/settings/" .. self.SubFolder .. "/" .. name .. '.json'
-        end
-
-        local data = {
-            objects = {}
-        }
-
-        for idx, toggle in next, self.Library.Toggles do
-            if not toggle.Type then continue end
-            if not self.Parser[toggle.Type] then continue end
-            if self.Ignore[idx] then continue end
-
-            table.insert(data.objects, self.Parser[toggle.Type].Save(idx, toggle))
-        end
-
-        for idx, option in next, self.Library.Options do
-            if not option.Type then continue end
-            if not self.Parser[option.Type] then continue end
-            if self.Ignore[idx] then continue end
-
-            table.insert(data.objects, self.Parser[option.Type].Save(idx, option))
-        end
-
-        local success, encoded = pcall(HttpService.JSONEncode, HttpService, data)
-        if not success then
-            return false, 'failed to encode data'
-        end
-
-        writefile(fullPath, encoded)
+        writefile(SubFolder .. "/" .. ConfigName .. ".json", encoded)
         return true
     end
 
-    function SaveManager:Load(name)
-        if (not name) then
-            return false, 'no config file is selected'
-        end
-        SaveManager:CheckFolderTree()
+    function SaveManager:Load(ConfigName)
+        if not isfile or not readfile then return false, "File API unavailable" end
+        ConfigName = ConfigName or "default"
+        local FilePath = self.Folder .. "/configs/" .. ConfigName .. ".json"
+        if not isfile(FilePath) then return false, "Config file not found" end
 
-        local file = self.Folder .. '/settings/' .. name .. '.json'
-        if SaveManager:CheckSubFolder(true) then
-            file = self.Folder .. "/settings/" .. self.SubFolder .. "/" .. name .. '.json'
-        end
-
-        if not isfile(file) then return false, 'invalid file' end
-
-        local success, decoded = pcall(HttpService.JSONDecode, HttpService, readfile(file))
-        if not success then return false, 'decode error' end
-
-        if self.UseLoadingOrder == true and typeof(self.LoadingOrder) == "table" then
-            table.sort(decoded.objects, function(a, b)
-                local aIndex = table.find(self.LoadingOrder, a.type) or math.huge
-                local bIndex = table.find(self.LoadingOrder, b.type) or math.huge
-                return aIndex < bIndex
-            end)
+        local ok, decoded = pcall(function()
+            return game:GetService("HttpService"):JSONDecode(readfile(FilePath))
+        end)
+        if not ok or typeof(decoded) ~= "table" or typeof(decoded.objects) ~= "table" then
+            return false, "Invalid config JSON"
         end
 
-        for _, option in decoded.objects do
-            if not option.type then continue end
-            if not self.Parser[option.type] then continue end
-            if self.Ignore[option.idx] then continue end
-
-            task.spawn(self.Parser[option.type].Load, option.idx, option) -- task.spawn() so the config loading wont get stuck.
+        for _, Item in ipairs(decoded.objects) do
+            local ParserItem = self.Parser[Item.type]
+            if ParserItem and not self.Ignore[Item.idx] then
+                local Target = if Item.type == "Toggle" then Toggles[Item.idx] else Options[Item.idx]
+                if Target then
+                    pcall(ParserItem.Load, Item.idx, Item, Target)
+                end
+            end
         end
-
-        return true
-    end
-
-    function SaveManager:Delete(name)
-        if (not name) then
-            return false, 'no config file is selected'
-        end
-
-        local file = self.Folder .. '/settings/' .. name .. '.json'
-        if SaveManager:CheckSubFolder(true) then
-            file = self.Folder .. "/settings/" .. self.SubFolder .. "/" .. name .. '.json'
-        end
-
-        if not isfile(file) then return false, 'invalid file' end
-
-        local success = pcall(delfile, file)
-        if not success then return false, 'delete file error' end
 
         return true
     end
 
     function SaveManager:RefreshConfigList()
-        local success, data = pcall(function()
-            SaveManager:CheckFolderTree()
+        if not isfolder or not listfiles then return {} end
+        local SubFolder = self.Folder .. "/configs"
+        if not isfolder(SubFolder) then return {} end
 
-            local list = {}
-            local out = {}
-
-            if SaveManager:CheckSubFolder(true) then
-                list = listfiles(self.Folder .. "/settings/" .. self.SubFolder)
-            else
-                list = listfiles(self.Folder .. "/settings")
+        local List = {}
+        for _, File in ipairs(listfiles(SubFolder)) do
+            local Name = File:match("([^/\\]+)%.json$")
+            if Name then
+                table.insert(List, Name)
             end
-            if typeof(list) ~= "table" then list = {} end
+        end
+        return List
+    end
 
-            for i = 1, #list do
-                local file = list[i]
-                if file:sub(-5) == '.json' then
-                    -- i hate this but it has to be done ...
+    function SaveManager:BuildConfigSection(Tab)
+        assert(Tab, "SaveManager:BuildConfigSection requires a valid Tab")
 
-                    local pos = file:find('.json', 1, true)
-                    local start = pos
+        local Section = Tab:AddRightGroupbox("Configuration")
 
-                    local char = file:sub(pos, pos)
-                    while char ~= '/' and char ~= '\\' and char ~= '' do
-                        pos = pos - 1
-                        char = file:sub(pos, pos)
-                    end
+        Section:AddInput("SaveManager_ConfigName", {
+            Text = "Config name",
+            PlaceholderText = "default",
+            Default = "default",
+        })
 
-                    if char == '/' or char == '\\' then
-                        table.insert(out, file:sub(pos + 1, start - 1))
-                    end
+        Section:AddDropdown("SaveManager_ConfigList", {
+            Text = "Saved configs",
+            AllowNull = true,
+            Values = SaveManager:RefreshConfigList(),
+        })
+
+        Section:AddButton("Save config", function()
+            local Name = Options.SaveManager_ConfigName and Trim(Options.SaveManager_ConfigName.Value) or "default"
+            if Name == "" then Name = "default" end
+            local ok, err = SaveManager:Save(Name)
+            if ok then
+                Library:Notify("Saved config: " .. Name, 3)
+                if Options.SaveManager_ConfigList then
+                    Options.SaveManager_ConfigList:SetValues(SaveManager:RefreshConfigList())
                 end
-            end
-
-            return out
-        end)
-
-        if (not success) then
-            if self.Library then
-                self.Library:Notify('Failed to load config list: ' .. tostring(data))
             else
-                warn('Failed to load config list: ' .. tostring(data))
+                Library:Notify("Save failed: " .. tostring(err), 4)
             end
+        end)
 
-            return {}
-        end
+        Section:AddButton("Load config", function()
+            local Selected = Options.SaveManager_ConfigList and Options.SaveManager_ConfigList.Value
+            if not Selected then
+                Library:Notify("Please select a config from the list.", 3)
+                return
+            end
+            local ok, err = SaveManager:Load(Selected)
+            if ok then
+                Library:Notify("Loaded config: " .. Selected, 3)
+            else
+                Library:Notify("Load failed: " .. tostring(err), 4)
+            end
+        end)
 
-        return data
+        Section:AddButton("Refresh config list", function()
+            if Options.SaveManager_ConfigList then
+                Options.SaveManager_ConfigList:SetValues(SaveManager:RefreshConfigList())
+                Library:Notify("Refreshed config list.", 2)
+            end
+        end)
     end
-
-    --// Auto Load \\--
-    function SaveManager:GetAutoloadConfig()
-        SaveManager:CheckFolderTree()
-
-        local autoLoadPath = self.Folder .. "/settings/autoload.txt"
-        if SaveManager:CheckSubFolder(true) then
-            autoLoadPath = self.Folder .. "/settings/" .. self.SubFolder .. "/autoload.txt"
-        end
-
-        if isfile(autoLoadPath) then
-            local successRead, name = pcall(readfile, autoLoadPath)
-            if not successRead then
-                return "none"
-            end
-
-            name = tostring(name)
-            return if name == "" then "none" else name
-        end
-
-        return "none"
-    end
-
-    function SaveManager:LoadAutoloadConfig()
-        SaveManager:CheckFolderTree()
-
-        local autoLoadPath = self.Folder .. "/settings/autoload.txt"
-        if SaveManager:CheckSubFolder(true) then
-            autoLoadPath = self.Folder .. "/settings/" .. self.SubFolder .. "/autoload.txt"
-        end
-
-        if isfile(autoLoadPath) then
-            local successRead, name = pcall(readfile, autoLoadPath)
-            if not successRead then
-                self.Library:Notify('Failed to load autoload config: write file error')
-                return
-            end
-
-            local success, err = self:Load(name)
-            if not success then
-                self.Library:Notify('Failed to load autoload config: ' .. err)
-                return
-            end
-
-            self.Library:Notify(string.format('Auto loaded config %q', name))
-        end
-    end
-
-    function SaveManager:SaveAutoloadConfig(name)
-        SaveManager:CheckFolderTree()
-
-        local autoLoadPath = self.Folder .. "/settings/autoload.txt"
-        if SaveManager:CheckSubFolder(true) then
-            autoLoadPath = self.Folder .. "/settings/" .. self.SubFolder .. "/autoload.txt"
-        end
-
-        local success = pcall(writefile, autoLoadPath, name)
-        if not success then return false, 'write file error' end
-
-        return true, ""
-    end
-
-    function SaveManager:DeleteAutoLoadConfig()
-        SaveManager:CheckFolderTree()
-
-        local autoLoadPath = self.Folder .. "/settings/autoload.txt"
-        if SaveManager:CheckSubFolder(true) then
-            autoLoadPath = self.Folder .. "/settings/" .. self.SubFolder .. "/autoload.txt"
-        end
-
-        local success = pcall(delfile, autoLoadPath)
-        if not success then return false, 'delete file error' end
-
-        return true, ""
-    end
-
-    --// GUI \\--
-    function SaveManager:BuildConfigSection(tab)
-        assert(self.Library, 'SaveManager:BuildConfigSection -> Must set SaveManager.Library')
-
-        local section = tab:AddRightGroupbox('Configuration')
-
-        section:AddInput('SaveManager_ConfigName',    { Text = 'Config name' })
-        section:AddButton('Create config', function()
-            local name = self.Library.Options.SaveManager_ConfigName.Value
-
-            if name:gsub(' ', '') == '' then
-                self.Library:Notify('Invalid config name (empty)', 2)
-                return
-            end
-
-            local success, err = self:Save(name)
-            if not success then
-                self.Library:Notify('Failed to create config: ' .. err)
-                return
-            end
-
-            self.Library:Notify(string.format('Created config %q', name))
-
-            self.Library.Options.SaveManager_ConfigList:SetValues(self:RefreshConfigList())
-            self.Library.Options.SaveManager_ConfigList:SetValue(nil)
-        end)
-
-        section:AddDivider()
-
-        section:AddDropdown('SaveManager_ConfigList', { Text = 'Config list', Values = self:RefreshConfigList(), AllowNull = true })
-        section:AddButton('Load config', function()
-            local name = self.Library.Options.SaveManager_ConfigList.Value
-
-            local success, err = self:Load(name)
-            if not success then
-                self.Library:Notify('Failed to load config: ' .. err)
-                return
-            end
-
-            self.Library:Notify(string.format('Loaded config %q', name))
-        end)
-        section:AddButton('Overwrite config', function()
-            local name = self.Library.Options.SaveManager_ConfigList.Value
-
-            local success, err = self:Save(name)
-            if not success then
-                self.Library:Notify('Failed to overwrite config: ' .. err)
-                return
-            end
-
-            self.Library:Notify(string.format('Overwrote config %q', name))
-        end)
-
-        section:AddButton('Delete config', function()
-            local name = self.Library.Options.SaveManager_ConfigList.Value
-
-            local success, err = self:Delete(name)
-            if not success then
-                self.Library:Notify('Failed to delete config: ' .. err)
-                return
-            end
-
-            self.Library:Notify(string.format('Deleted config %q', name))
-            self.Library.Options.SaveManager_ConfigList:SetValues(self:RefreshConfigList())
-            self.Library.Options.SaveManager_ConfigList:SetValue(nil)
-        end)
-
-        section:AddButton('Refresh list', function()
-            self.Library.Options.SaveManager_ConfigList:SetValues(self:RefreshConfigList())
-            self.Library.Options.SaveManager_ConfigList:SetValue(nil)
-        end)
-
-        section:AddButton('Set as autoload', function()
-            local name = self.Library.Options.SaveManager_ConfigList.Value
-
-            local success, err = self:SaveAutoloadConfig(name)
-            if not success then
-                self.Library:Notify('Failed to set autoload config: ' .. err)
-                return
-            end
-
-            self.Library:Notify(string.format('Set %q to auto load', name))
-            self.AutoloadConfigLabel:SetText('Current autoload config: ' .. name)
-        end)
-        section:AddButton('Reset autoload', function()
-            local success, err = self:DeleteAutoLoadConfig()
-            if not success then
-                self.Library:Notify('Failed to set autoload config: ' .. err)
-                return
-            end
-
-            self.Library:Notify('Set autoload to none')
-            self.AutoloadConfigLabel:SetText('Current autoload config: none')
-        end)
-
-        self.AutoloadConfigLabel = section:AddLabel("Current autoload config: " .. self:GetAutoloadConfig(), true)
-
-        -- self:LoadAutoloadConfig()
-        self:SetIgnoreIndexes({ 'SaveManager_ConfigList', 'SaveManager_ConfigName' })
-    end
-
-    SaveManager:BuildFolderTree()
 end
-
-
-		function SaveManager:ApplyThemeManager(themeManager)
-			if not themeManager then
-				return
-			end
-			themeManager:SetFolder(self.Folder)
-			self:IgnoreThemeSettings()
-			themeManager:ApplyToTab(self.Library.Window.Tabs["UI Settings"] or select(2, next(self.Library.Window.Tabs)))
-		end
-
-	return SaveManager
-
-	return SaveManager
-end)()
 
 Library.ThemeManager = ThemeManager
 Library.SaveManager = SaveManager
+ThemeManager:SetLibrary(Library)
+SaveManager:SetLibrary(Library)
 
-return Library, ThemeManager, SaveManager
+getgenv().Linoria = Library
+return Library
+end)()
+
+return Library
